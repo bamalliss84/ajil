@@ -71,9 +71,9 @@ select test.ok(:'st1'::jsonb ->> 'customer_name' = 'سامي' and :'st1'::jsonb 
 select test.ok((:'st1'::jsonb -> 'balances' -> 0 ->> 'balance')::numeric = 6000
                and :'st1'::jsonb -> 'balances' -> 0 ->> 'currency' = 'YER',
   'الكشف العام يرجع الرصيد لكل عملة (10,000 − 4,000 = 6,000)');
-select test.ok((:'st1'::jsonb -> 'balances' -> 0 ->> 'total_debit')::numeric = 10000
-               and (:'st1'::jsonb -> 'balances' -> 0 ->> 'total_credit')::numeric = 4000,
-  'إجمالي الديون والمسدد بدون الحركة الملغاة وقيدها');
+select test.ok((:'st1'::jsonb -> 'balances' -> 0 ->> 'debit')::numeric = 10000
+               and (:'st1'::jsonb -> 'balances' -> 0 ->> 'credit')::numeric = 4000,
+  'الديون والمسدد (بدون فترة = كل الحركات) بدون الحركة الملغاة وقيدها');
 select test.ok(jsonb_array_length(:'st1'::jsonb -> 'transactions') = 2
                and not (:'st1'::jsonb -> 'transactions')::text ~ '"void"'
                and not (:'st1'::jsonb -> 'transactions')::text ~ '999',
@@ -94,8 +94,8 @@ select test.ok(:'bad1'::boolean and :'bad2'::boolean and :'bad3'::boolean, 'toke
 select test.ok((select view_count = 1 and last_viewed_at is not null from app.statement_links
                 where customer_id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'فتح الكشف يحدّث عدد المشاهدات ووقت آخرها');
 select test.ok(not has_function_privilege('anon', 'app.statement_link(uuid,boolean)', 'execute')
-           and not has_function_privilege('authenticated', 'app.public_statement(text)', 'execute')
-           and has_function_privilege('anon', 'app.public_statement(text)', 'execute')
+           and not has_function_privilege('authenticated', 'app.public_statement(text,timestamptz,timestamptz)', 'execute')
+           and has_function_privilege('anon', 'app.public_statement(text,timestamptz,timestamptz)', 'execute')
            and not has_function_privilege('authenticated', 'app.new_statement_token()', 'execute'),
   'public_statement لـ anon فقط، و statement_link للمستخدم المسجل فقط');
 

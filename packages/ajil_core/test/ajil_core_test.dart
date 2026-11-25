@@ -88,6 +88,38 @@ void main() {
       expect(s.lines.length, 2);
       expect(s.closingBalance, d('27500'));
     });
+    test('فترة شهر: رصيد مُرحَّل + حركة الفترة + الرصيد النهائي، وما بعد الفترة لا يدخل', () {
+      final all = [
+        ...txs,
+        tx('4', TxKind.debt, '1000', at: DateTime(2026, 12, 1)), // بداية الشهر التالي بالضبط
+        tx('0', TxKind.debt, '500', at: DateTime(2026, 10, 31, 23, 59)),
+      ];
+      final s = Statement.forPeriod(_cust, all, ReportPeriod.month(2026, 11)).byCurrency['YER']!;
+      expect(s.openingBalance, d('500'));
+      expect(s.debit, d('47500'));
+      expect(s.credit, d('20000'));
+      expect(s.net, d('27500'));
+      expect(s.closingBalance, d('28000'));
+      expect(s.lines.map((l) => l.tx.id), ['3', '2', '1']);
+      expect(Statement.forPeriod(_cust, all, null).byCurrency['YER']!.closingBalance, d('29000'));
+    });
+    test('فترة بلا حركات: يبقى الرصيد المُرحَّل والنهائي', () {
+      final s = Statement.forPeriod(_cust, txs, ReportPeriod.day(DateTime(2026, 11, 20))).byCurrency['YER']!;
+      expect(s.lines, isEmpty);
+      expect(s.openingBalance, d('27500'));
+      expect(s.closingBalance, d('27500'));
+    });
+    test('آخر سداد لكل عملة يتجاهل الملغى', () {
+      final lp = LastPayment.of([
+        ...txs,
+        tx('5', TxKind.payment, '700', at: DateTime(2026, 11, 15)),
+        tx('6', TxKind.voided, '700', voided: '5', at: DateTime(2026, 11, 15, 1)),
+        tx('7', TxKind.payment, '9', cur: 'SAR', at: DateTime(2026, 11, 2)),
+      ]);
+      expect(lp['YER']!.amount, d('20000'));
+      expect(lp['YER']!.at, DateTime(2026, 11, 12));
+      expect(lp['SAR']!.amount, d('9'));
+    });
   });
 
   group('سقف الدين', () {

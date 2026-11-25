@@ -10,6 +10,7 @@
 - صفحة تعريف تسويقية (HTML بسيط)
 
 التحليل الكامل: `docs/SPEC.md` — التصميم: `docs/DESIGN.md` و `docs/design/*.dc.html`
+القرارات (الأحدث، تتقدّم على SPEC عند التعارض): `docs/DECISIONS.md`
 
 ## التقنيات
 | الجزء | التقنية |
@@ -62,10 +63,10 @@ cd app && flutter pub get && flutter test && flutter run
 
 ## الحالة الحالية
 - ✅ المرحلة 0: التحليل والتصميم (8 شاشات)
-- ✅ المرحلة 1: قاعدة البيانات — 14 migrations و **180 اختباراً ناجحاً** (`supabase/tests/`، تُشغَّل داخل حاوية `supabase_db_ajil` لأن psql غير مثبت على Windows)، pg_cron مفعّل ومجدول
+- ✅ المرحلة 1: قاعدة البيانات — 15 migrations و **188 اختباراً ناجحاً** (`supabase/tests/`، تُشغَّل داخل حاوية `supabase_db_ajil` لأن psql غير مثبت على Windows)، pg_cron مفعّل ومجدول
 - ✅ تقوية العزل (migration 12 + `isolation_test.sql`): الوعد يتحقق من الزبون، `created_by` من التوكن، الموظف الموقوف يفقد الوصول فوراً، EXECUTE مسحوبة من public/anon (كل دالة جديدة في `app` تحتاج `revoke execute … from public, anon`)، `current_subscription` لبقالتي فقط، OTP والأكواد بـ `gen_random_bytes`
 - ✅ المرحلة 2.1: Edge Functions — send-otp, register-store, add-employee, reset-password, sync-push — مجرّبة محلياً بـ curl + 6 اختبارات للمنطق المشترك
-- ✅ المرحلة 2.2: `packages/ajil_core` — 46 اختباراً ناجحاً
+- ✅ المرحلة 2.2: `packages/ajil_core` — 49 اختباراً ناجحاً
 - ✅ المرحلة 2.3–2.4: تطبيق Flutter يُترجم: `flutter analyze` بلا أخطاء، `flutter test` 12/12. البيئة Flutter 3.24.5 (لهذا `drift_flutter <0.2.5` و override لـ `app_links`)
 - ✅ التجربة على جوال حقيقي (لاسلكياً): `scripts/dev-up.ps1 -Phone ip:port` ثم `scripts/run-phone.ps1 -Phone ip:port` (adb reverse ← `SUPABASE_URL=http://127.0.0.1:54321`). مُتحقَّق حتى شاشة PIN؛ بقية السيناريو يدوي
 - 🟡 مطابقة التصميم: الثيم والخط وكل الشاشات أُعيد بناؤها حسب `docs/design` (`widgets/ui.dart`)، وقورنت لقطات الجوال بالتصميم (عدا شاشة الدخول)
@@ -74,6 +75,7 @@ cd app && flutter pub get && flutter test && flutter run
 - 🟡 المرحلة 3: صفحة التعريف (`web/landing`) لم تكتمل؛ صفحة المشترك = التطبيق نفسه على الويب — ✅ جُرّبت كاملة (`scripts/run-web.ps1`، http://localhost:8091): زبون، حركة متصلة، ومنع الكتابة بدون اتصال. `drift_worker.js` يُترجم من `app/tool/drift_worker.dart`
 - ✅ فتح تطبيق الجوال بدون نت بعد إغلاقه: يفتح من آخر جلسة محفوظة (كان يعلق على شاشة البداية) — مُتحقَّق على الجوال
 - ✅ رابط كشف الحساب العام: `app.statement_links` + `app.public_statement` (الدالة الوحيدة لـ anon)، الصفحة `web/statement/index.html` (`scripts/run-statement.ps1`، http://localhost:8092/statement/#token)، وفي التطبيق: الزبون ← الكشف والمزيد ← «رابط كشف الحساب»، و`{الرابط}` في التذكير ورسائل الأرصدة (`STATEMENT_BASE_URL`)
+- ✅ كشف الزبون بأسلوب «رصيد مُرحَّل» (Balance Forward): رأس شاشة الزبون = **الصافي فقط + آخر سداد** (لا إجماليات تاريخية)، والكشف لفترة يوم/شهر/سنة/فترة/الكل (الافتراضي الشهر الحالي): رصيد سابق ← حركات الفترة ← حركة الفترة ← الرصيد النهائي — `Statement.forPeriod` و`LastPayment` في `ajil_core`، وPDF بنفس الترتيب. الكشف العام: `app.public_statement(token, from, to)` (migration 15 + `statement_period_test.sql`) والصفحة فيها اختيار الفترة
 - ✅ مظهران قابلان للتبديل **لكل مستخدم** (migration 14 + `theme_test.sql`): `app_users.theme` (`classic`|`ocean`) و`app.set_my_theme` (صف المستخدم الحالي فقط)، والكشف العام يتبع مظهر **المالك**. في Flutter: `AjilTheme` (ThemeExtension) عبر `context.ajil.<رمز>` — **ممنوع أي لون ثابت خارج `core/theme.dart`** (حتى ملفات PDF عبر `services/pdf_palette.dart`). `state/theme_controller.dart`: محلياً لكل `app_user_id` ويُطبَّق قبل أول إطار بدون نت، والتغيير بدون اتصال يُرفع بعد أول مزامنة ناجحة. الإعدادات ← «مظهر التطبيق». `web/admin` يدعم `?theme=ocean` وزر تبديل. **180 اختبار SQL**، `flutter test` 17/17 (وقتها)
 - ✅ الخط **Tajawal** في التطبيق والإدارة وملفات PDF (400/500/700، لا 600) — مُتحقَّق على محاكي Android
 - ✅ تشفير القاعدة المحلية بـ SQLCipher: مفتاح 256 بت للجهاز في التخزين الآمن، تحويل القاعدة القديمة في مكانها، ويرفض العمل بلا SQLCipher. **لا تُرجع `drift_flutter` أو `sqlite3_flutter_libs`**. `flutter test` 23 (+2 على الجوال فقط)، و`integration_test/db_encryption_test.dart` 5/5 على المحاكي

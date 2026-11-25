@@ -12,9 +12,13 @@ import '../../services/statement_pdf.dart';
 import '../../services/whatsapp.dart';
 import '../../state/providers.dart';
 import '../../widgets/common.dart';
+import '../reports/period_picker.dart';
+import '../reports/report_state.dart';
 import 'statement_link_sheet.dart';
 
-/// كشف حساب الزبون: رصيد لكل عملة، إجمالي/تحليلي، حالة المزامنة لكل حركة، الوعد، الإلغاء
+/// كشف حساب الزبون بأسلوب «رصيد مُرحَّل» (Balance Forward):
+/// الرأس = الصافي فقط + آخر سداد (لا إجماليات تاريخية بالملايين)،
+/// والكشف لفترة (الافتراضي الشهر الحالي): رصيد سابق ← حركات الفترة ← حركة الفترة ← الرصيد النهائي
 class CustomerScreen extends ConsumerStatefulWidget {
   const CustomerScreen({super.key, required this.customerId});
   final String customerId;
@@ -25,7 +29,8 @@ class CustomerScreen extends ConsumerStatefulWidget {
 class _CustomerScreenState extends ConsumerState<CustomerScreen> {
   bool _detailed = true;
   String? _currency;
-  DateTimeRange? _range;
+  /// null = كل الحركات
+  ReportPeriod? _period = ReportPeriod.currentMonth(DateTime.now());
   static final _dt = intl.DateFormat('d MMM · h:mm a', 'ar');
 
   @override
@@ -38,7 +43,8 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen> {
     if (customer == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
 
     final balances = Ledger.balances(txs);
-    final st = Statement.build(customer, txs, from: _range?.start, to: _range?.end.add(const Duration(days: 1)), onlyCurrency: _currency);
+    final st = Statement.forPeriod(customer, txs, _period, onlyCurrency: _currency);
+    final lastPay = LastPayment.of(txs);
     final promise = promises.isEmpty ? null : promises.first;
     final cwb = CustomerWithBalance(customer, balances, false, null);
     final voided = Ledger.voidedIds(txs);
@@ -104,7 +110,7 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen> {
                 else
                   Row(children: [
                     for (final b in balances.values) ...[
-                      Expanded(child: _BalanceCard(b)),
+                      Expanded(child: _BalanceCard(b, lastPay[b.currency])),
                       if (b != balances.values.last) const SizedBox(width: 10),
                     ],
                   ]),
@@ -129,9 +135,14 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen> {
             ),
           ),
         ),
+        _PeriodBar(
+          period: _period,
+          onChanged: (p) => setState(() => _period = p),
+          onPick: () => _pickPeriod(context, txs, customer),
+        ),
         Expanded(
           child: _detailed
-              ? _Detailed(st: st, voided: voided, onTap: (t) => _txActions(context, t, voided, customer, balances), dt: _dt, range: _range)
+              ? _Detailed(st: st, voided: voided, onTap: (t) => _txActions(context, t, voided, customer, balances), dt: _dt)
               : _Summary(st: st),
         ),
         if (s.canWrite && customer.status == CustomerStatus.active)
@@ -149,6 +160,16 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen> {
           ),
       ]),
     );
+  }
+
+  Future<void> _pickPeriod(BuildContext context, List<LedgerTx> txs, Customer customer) async {
+    final now = DateTime.now();
+    final p = await showPeriodPicker(context,
+        current: _period ?? ReportPeriod.currentMonth(now),
+        txs: txs,
+        currency: _currency ?? customer.defaultCurrency,
+        f: ref.read(moneyFormatProvider));
+    if (p != null && mounted) setState(() => _period = p);
   }
 
   /// قائمة «المزيد»: الكشف PDF/طباعة، الفترة والعملة، الحركات الأخرى، التعديل، رسائل الرصيد
@@ -171,11 +192,9 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen> {
               onTap: () => Navigator.pop(ctx, 'link'),
             ),
             ListTile(
-              leading: Icon(Icons.date_range_outlined, color: _range == null ? null : context.ajil.primary),
+              leading: Icon(Icons.date_range_outlined, color: _period == null ? null : context.ajil.primary),
               title: const Text('فترة الكشف'),
-              subtitle: Text(_range == null
-                  ? 'كل الحركات'
-                  : '${intl.DateFormat('yyyy/MM/dd').format(_range!.start)} — ${intl.DateFormat('yyyy/MM/dd').format(_range!.end)}'),
+              subtitle: Text(_period == null ? 'كل الحركات' : periodLabel(f, _period!, DateTime.now())),
               onTap: () => Navigator.pop(ctx, 'range'),
             ),
             if (balances.length > 1)
@@ -213,7 +232,9 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen> {
     switch (v) {
       case 'pdf':
       case 'print':
-        final bytes = await StatementPdf.statement(session: s.session!, st: st, f: f, detailed: _detailed, theme: context.ajil);
+        final bytes = await StatementPdf.statement(
+            session: s.session!, st: st, f: f, detailed: _detailed, theme: context.ajil,
+            periodLabel: _period == null ? 'كل الحركات' : periodLabel(f, _period!, DateTime.now()));
         if (s.pending > 0 && context.mounted) {
           showOk(context, 'تنبيه: توجد حركات غير متزامنة — الرصيد محسوب من هذا الجوال');
         }
@@ -221,8 +242,7 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen> {
       case 'link':
         if (context.mounted) await showStatementLinkSheet(context, customer);
       case 'range':
-        final r = await showDateRangePicker(context: context, firstDate: DateTime(2015), lastDate: DateTime.now(), initialDateRange: _range);
-        setState(() => _range = r);
+        if (context.mounted) await _pickPeriod(context, ref.read(customerTxsProvider(customer.id)).valueOrNull ?? const [], customer);
       case 'currency':
         final c = await showModalBottomSheet<String>(
           context: context,
@@ -341,37 +361,168 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen> {
 }
 
 class _BalanceCard extends ConsumerWidget {
-  const _BalanceCard(this.b);
+  const _BalanceCard(this.b, this.last);
   final CurrencyBalance b;
+  final LastPayment? last;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final f = ref.watch(moneyFormatProvider);
     final owes = b.balance > Decimal.zero;
+    final soft = owes ? context.ajil.debtText : context.ajil.paidDark;
+    final l = last;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(color: owes ? context.ajil.debtBg : context.ajil.paidBg, borderRadius: BorderRadius.circular(12)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('المتبقي · ${Currency.of(b.currency).nameAr}',
-            maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, color: owes ? context.ajil.debtText : context.ajil.paidDark)),
+        Text('${owes ? 'عليه' : b.balance < Decimal.zero ? 'له' : 'الرصيد'} · ${Currency.of(b.currency).nameAr}',
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: soft)),
         const SizedBox(height: 2),
-        Text(f.amount(b.balance, b.currency),
+        Text(f.amount(b.balance.abs(), b.currency),
             style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, height: 1.3, color: owes ? context.ajil.debt : context.ajil.paid)),
         const SizedBox(height: 2),
-        Text('ديون ${f.amount(b.debit, b.currency)} · مسدد ${f.amount(b.credit, b.currency)}',
-            maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, color: owes ? context.ajil.debtText : context.ajil.paidDark)),
+        // بدل «ديون ٣٨ مليون · مسدد ٣٧ مليون»: المعلومة التي يحتاجها صاحب البقالة فعلاً
+        Text(l == null ? 'لم يسدد بعد' : 'آخر سداد ${f.amount(l.amount, b.currency)} · ${_ago(f, l.at)}',
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: soft)),
       ]),
     );
   }
 }
 
-class _Summary extends ConsumerWidget {
-  const _Summary({required this.st});
-  final Statement st;
+String _ago(MoneyFormat f, DateTime at) {
+  final now = DateTime.now();
+  final days = DateTime(now.year, now.month, now.day).difference(DateTime(at.year, at.month, at.day)).inDays;
+  if (days <= 0) return 'اليوم';
+  if (days == 1) return 'أمس';
+  return 'قبل ${counted(f, days, 'يوم', 'يومين', 'أيام', 'يوماً')}';
+}
+
+/// يوم · شهر · سنة · فترة · الكل، ثم ‹ اسم الفترة › للتنقل
+class _PeriodBar extends ConsumerWidget {
+  const _PeriodBar({required this.period, required this.onChanged, required this.onPick});
+  final ReportPeriod? period;
+  final ValueChanged<ReportPeriod?> onChanged;
+  final VoidCallback onPick;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final f = ref.watch(moneyFormatProvider);
+    final today = DateTime.now();
+    final p = period;
+    final hasNext = p != null && p.hasNext(today);
+    return Container(
+      decoration: BoxDecoration(color: context.ajil.surface, border: Border(bottom: BorderSide(color: context.ajil.headerBorder))),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        AjilSegmented<PeriodKind?>(
+          options: const [
+            (PeriodKind.day, 'يوم'),
+            (PeriodKind.month, 'شهر'),
+            (PeriodKind.year, 'سنة'),
+            (PeriodKind.range, 'فترة'),
+            (null, 'الكل'),
+          ],
+          value: p?.kind,
+          fontSize: 13,
+          selectedFg: context.ajil.primaryDark,
+          onChanged: (k) {
+            if (k == PeriodKind.range) return onPick();
+            onChanged(k == null ? null : ReportPeriod.of(k, p?.effectiveEnd(today) ?? today));
+          },
+        ),
+        if (p != null) ...[
+          const SizedBox(height: 8),
+          Row(children: [
+            SquareIconButton(
+              icon: Icons.chevron_left_rounded,
+              tooltip: 'الفترة السابقة',
+              color: context.ajil.text,
+              onPressed: () => onChanged(p.prev()),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Material(
+                color: context.ajil.primaryLight,
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: onPick,
+                  child: SizedBox(
+                    height: 44,
+                    child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Icon(Icons.calendar_today_outlined, size: 16, color: context.ajil.primaryDark),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(periodLabel(f, p, today),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: context.ajil.primaryDark)),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SquareIconButton(
+              icon: Icons.chevron_right_rounded,
+              tooltip: hasNext ? 'الفترة التالية' : 'الفترة التالية (غير متاحة، هذه الفترة الحالية)',
+              color: hasNext ? context.ajil.text : context.ajil.axis,
+              borderColor: hasNext ? context.ajil.border : context.ajil.divider,
+              onPressed: hasNext ? () => onChanged(p.next()) : null,
+            ),
+          ]),
+        ],
+      ]),
+    );
+  }
+}
+
+/// ملخص الفترة بترتيب الكشف: رصيد سابق ← ديون ← سداد ← صافي الحركة ← الرصيد النهائي
+class _PeriodSummary extends ConsumerWidget {
+  const _PeriodSummary(this.cs, {required this.hasPeriod, this.count = false});
+  final CurrencyStatement cs;
+  final bool hasPeriod;
+  final bool count;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final f = ref.watch(moneyFormatProvider);
+    final c = cs.currency;
+    final close = cs.closingBalance;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (hasPeriod) _kv(context, 'رصيد سابق (مُرحَّل)', f.amount(cs.openingBalance, c)),
+      _kv(context, hasPeriod ? 'ديون الفترة' : 'الديون', '+ ${f.amount(cs.debit, c)}', color: context.ajil.debt),
+      _kv(context, hasPeriod ? 'سداد الفترة' : 'السداد', '− ${f.amount(cs.credit, c)}', color: context.ajil.paid),
+      _kv(context, 'صافي الحركة', _signedText(f.amount(cs.net.abs(), c), cs.net)),
+      if (count) _kv(context, 'عدد الحركات', f.digits('${cs.lines.length}')),
+      Divider(height: 14, color: context.ajil.divider),
+      _kv(context, 'الرصيد النهائي', f.amount(close, c, withSymbol: true),
+          bold: true, color: close > Decimal.zero ? context.ajil.debt : context.ajil.paid),
+    ]);
+  }
+
+  Widget _kv(BuildContext context, String k, String v, {bool bold = false, Color? color}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(children: [
+          Expanded(
+            child: Text(k,
+                style: TextStyle(
+                    color: bold ? context.ajil.text : context.ajil.textMuted, fontWeight: bold ? FontWeight.w700 : FontWeight.w400)),
+          ),
+          Text(v,
+              textDirection: TextDirection.ltr,
+              style: TextStyle(fontSize: bold ? 17 : 14, fontWeight: bold ? FontWeight.w700 : FontWeight.w500, color: color)),
+        ]),
+      );
+}
+
+class _Summary extends StatelessWidget {
+  const _Summary({required this.st});
+  final Statement st;
+  @override
+  Widget build(BuildContext context) {
+    if (st.byCurrency.isEmpty) {
+      return Center(child: Text('لا توجد حركات', style: TextStyle(color: context.ajil.textMuted)));
+    }
     return ListView(padding: const EdgeInsets.all(16), children: [
       for (final cs in st.byCurrency.values)
         Card(
@@ -380,55 +531,59 @@ class _Summary extends ConsumerWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text(Currency.of(cs.currency).nameAr, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
               const Divider(height: 20),
-              if (st.from != null) _kv(context, 'رصيد ما قبل الفترة', f.amount(cs.openingBalance, cs.currency, withSymbol: true)),
-              _kv(context, 'إجمالي الديون', f.amount(cs.debit, cs.currency, withSymbol: true)),
-              _kv(context, 'إجمالي المسدد', f.amount(cs.credit, cs.currency, withSymbol: true)),
-              _kv(context, 'الرصيد المتبقي', f.amount(cs.closingBalance, cs.currency, withSymbol: true), bold: true),
-              _kv(context, 'عدد الحركات', '${cs.lines.length}'),
+              _PeriodSummary(cs, hasPeriod: st.from != null, count: true),
             ]),
           ),
         ),
     ]);
   }
-
-  Widget _kv(BuildContext context, String k, String v, {bool bold = false}) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(children: [
-          Expanded(child: Text(k, style: TextStyle(color: context.ajil.textMuted))),
-          Text(v, style: TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.w500, color: bold ? context.ajil.debt : null)),
-        ]),
-      );
 }
 
 class _Detailed extends ConsumerWidget {
-  const _Detailed({required this.st, required this.voided, required this.onTap, required this.dt, this.range});
+  const _Detailed({required this.st, required this.voided, required this.onTap, required this.dt});
   final Statement st;
   final Set<String> voided;
   final void Function(LedgerTx) onTap;
   final intl.DateFormat dt;
-  final DateTimeRange? range;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final f = ref.watch(moneyFormatProvider);
     final sections = st.byCurrency.values.toList();
+    final hasPeriod = st.from != null;
     if (sections.isEmpty) {
       return Center(child: Text('لا توجد حركات', style: TextStyle(color: context.ajil.textMuted)));
     }
     return ListView(padding: EdgeInsets.zero, children: [
       for (final cs in sections) ...[
+        Container(
+          margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+          decoration: BoxDecoration(
+              color: context.ajil.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: context.ajil.divider)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (sections.length > 1)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(Currency.of(cs.currency).nameAr, style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            _PeriodSummary(cs, hasPeriod: hasPeriod),
+          ]),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
           child: Row(children: [
             Expanded(
-              child: Text(
-                '${Currency.of(cs.currency).nameAr} · ${range == null ? 'الأحدث أولاً' : '${intl.DateFormat('d/M').format(range!.start)}–${intl.DateFormat('d/M').format(range!.end)}'}',
-                style: TextStyle(color: context.ajil.textMuted, fontSize: 13),
-              ),
-            ),
+                child: Text(hasPeriod ? 'حركات الفترة · الأحدث أولاً' : 'كل الحركات · الأحدث أولاً',
+                    style: TextStyle(color: context.ajil.textMuted, fontSize: 13))),
             Text('الرصيد', style: TextStyle(color: context.ajil.textMuted, fontSize: 13)),
           ]),
         ),
+        if (cs.lines.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Text('لا توجد حركات في هذه الفترة', textAlign: TextAlign.center, style: TextStyle(color: context.ajil.textMuted)),
+          ),
         for (final l in cs.lines)
           InkWell(
             onTap: () => onTap(l.tx),
@@ -468,6 +623,21 @@ class _Detailed extends ConsumerWidget {
                 ]),
               ]),
             ),
+          ),
+        // أساس الرصيد الجاري: أقدم سطر يُبنى فوق الرصيد المُرحَّل
+        if (hasPeriod)
+          Container(
+            color: context.ajil.background,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(children: [
+              SizedBox(width: 64, child: TypeBadge('مُرحَّل', bg: context.ajil.infoBg, fg: context.ajil.infoText)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text('رصيد سابق قبل ${f.digits(intl.DateFormat('d MMMM yyyy', 'ar').format(st.from!))}',
+                    style: TextStyle(fontSize: 13, color: context.ajil.textMuted)),
+              ),
+              Text(f.amount(cs.openingBalance, cs.currency), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+            ]),
           ),
       ],
       const SizedBox(height: 20),

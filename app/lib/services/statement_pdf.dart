@@ -28,6 +28,7 @@ class StatementPdf {
   }
 
   static final _date = intl.DateFormat('yyyy/MM/dd HH:mm');
+  static final _day = intl.DateFormat('yyyy/MM/dd');
 
   static Future<Uint8List> statement({
     required WorkSession session,
@@ -35,6 +36,7 @@ class StatementPdf {
     required MoneyFormat f,
     bool detailed = true,
     AjilTheme theme = AjilTheme.classic,
+    String? periodLabel,
   }) async {
     _p = PdfPalette.of(theme);
     final doc = pw.Document(theme: await _theme());
@@ -48,6 +50,7 @@ class StatementPdf {
           pw.Text('كشف حساب', style: const pw.TextStyle(fontSize: 14)),
         ]),
         pw.Text('${session.branch.name} · ${_date.format(DateTime.now())}', style: const pw.TextStyle(fontSize: 10)),
+        if (periodLabel != null) pw.Text('الفترة: $periodLabel', style: const pw.TextStyle(fontSize: 10)),
         pw.SizedBox(height: 10),
         pw.Text('${st.customer.name}${st.customer.phone == null ? '' : ' · ${st.customer.phone}'}',
             style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
@@ -61,10 +64,22 @@ class StatementPdf {
         for (final cs in st.byCurrency.values) ...[
           pw.Text(Currency.of(cs.currency).nameAr, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 13)),
           pw.SizedBox(height: 4),
+          // رصيد مُرحَّل: رصيد سابق ← حركة الفترة ← الرصيد النهائي (لا إجماليات تاريخية)
           pw.Table(border: pw.TableBorder.all(color: _p.border), children: [
-            _row(['إجمالي الديون', 'إجمالي المسدد', 'الرصيد المتبقي'], header: true),
-            _row([f.amount(cs.openingBalance + cs.debit, cs.currency), f.amount(cs.credit, cs.currency),
-              f.amount(cs.closingBalance, cs.currency, withSymbol: true)], highlightLast: true),
+            _row([
+              if (st.from != null) 'رصيد سابق',
+              st.from != null ? 'ديون الفترة' : 'الديون',
+              st.from != null ? 'سداد الفترة' : 'السداد',
+              'صافي الحركة',
+              'الرصيد النهائي',
+            ], header: true),
+            _row([
+              if (st.from != null) f.amount(cs.openingBalance, cs.currency),
+              f.amount(cs.debit, cs.currency),
+              f.amount(cs.credit, cs.currency),
+              f.amount(cs.net, cs.currency, signed: true),
+              f.amount(cs.closingBalance, cs.currency, withSymbol: true),
+            ], highlightLast: true),
           ]),
           if (detailed) ...[
             pw.SizedBox(height: 8),
@@ -74,7 +89,7 @@ class StatementPdf {
               children: [
                 _row(['التاريخ', 'النوع', 'البيان', 'المبلغ', 'الرصيد'], header: true),
                 if (st.from != null)
-                  _row(['', '', 'رصيد ما قبل الفترة', '', f.amount(cs.openingBalance, cs.currency)]),
+                  _row([_day.format(st.from!), '', 'رصيد سابق (مُرحَّل)', '', f.amount(cs.openingBalance, cs.currency)], bold: true),
                 for (final l in cs.lines.reversed)
                   _row([
                     _date.format(l.tx.createdAt),
@@ -83,6 +98,8 @@ class StatementPdf {
                     f.amount(l.signed, cs.currency, signed: true),
                     f.amount(l.runningBalance, cs.currency),
                   ], strike: l.isVoided),
+                _row(['', '', 'حركة الفترة: ديون + ${f.amount(cs.debit, cs.currency)} · سداد − ${f.amount(cs.credit, cs.currency)}', f.amount(cs.net, cs.currency, signed: true), ''], bold: true),
+                _row(['', '', 'الرصيد النهائي', '', f.amount(cs.closingBalance, cs.currency, withSymbol: true)], highlightLast: true),
               ],
             ),
           ],
@@ -93,7 +110,7 @@ class StatementPdf {
     return doc.save();
   }
 
-  static pw.TableRow _row(List<String> cells, {bool header = false, bool strike = false, bool highlightLast = false}) =>
+  static pw.TableRow _row(List<String> cells, {bool header = false, bool strike = false, bool highlightLast = false, bool bold = false}) =>
       pw.TableRow(
         decoration: header ? pw.BoxDecoration(color: _p.primaryLight) : null,
         children: [
@@ -104,7 +121,7 @@ class StatementPdf {
                 cells[i],
                 style: pw.TextStyle(
                   fontSize: 9,
-                  fontWeight: header || (highlightLast && i == cells.length - 1) ? pw.FontWeight.bold : null,
+                  fontWeight: header || bold || (highlightLast && i == cells.length - 1) ? pw.FontWeight.bold : null,
                   color: highlightLast && i == cells.length - 1 ? _p.debt : null,
                   decoration: strike ? pw.TextDecoration.lineThrough : null,
                 ),
