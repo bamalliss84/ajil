@@ -20,7 +20,7 @@ class AjilError implements Exception {
     final s = e?.toString() ?? '';
     final m = _re.firstMatch(s.trim());
     if (m != null) return AjilError(m.group(1)!, m.group(2)!.trim());
-    // رسالة PostgREST: «... message: plan_customer_limit: ...»
+    // رسالة PostgREST: «... message: plan_branch_limit: ...»
     // الرسالة لا تُستهلك في المطابقة (lookahead) حتى لا تبتلع «message:» الرمزَ الذي بعدها
     for (final inner in RegExp(r'\b([a-z_]{4,}):\s*(?=([^\n,}]+))').allMatches(s)) {
       if (_known.contains(inner.group(1))) return AjilError(inner.group(1)!, inner.group(2)!.trim());
@@ -43,7 +43,7 @@ class AjilError implements Exception {
   static const _known = {
     'ledger_immutable', 'customer_mismatch', 'customer_archived', 'currency_not_enabled',
     'subscription_expired', 'void_invalid', 'void_of_void', 'void_reason_required', 'void_not_owner',
-    'void_too_late', 'plan_customer_limit', 'plan_device_limit', 'plan_user_limit', 'device_bound_elsewhere',
+    'void_too_late', 'plan_branch_limit', 'plan_device_limit', 'plan_user_limit', 'plan_invalid', 'device_bound_elsewhere',
     'device_invalid', 'device_key_mismatch', 'replay_detected', 'store_suspended', 'phone_taken',
     'otp_expired', 'otp_locked', 'otp_rate_limited', 'otp_daily_limit', 'code_invalid', 'code_used',
     'owner_only', 'platform_admin_only', 'delete_forbidden', 'customer_move_forbidden',

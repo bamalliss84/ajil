@@ -189,18 +189,20 @@ select test.fails($$insert into app.transactions (id, store_id, branch_id, custo
 -- ---------------------------------------------------------------------
 reset role;
 select set_config('request.jwt.claims', '', false);
-insert into app.plans (code, name_ar, customers_limit, devices_limit) values ('tiny', 'اختبار', 2, 5);
+insert into app.plans (code, name_ar, branches_included, users_limit, devices_limit) values ('tiny', 'اختبار', 1, 1, 5);
 select app.activate_subscription(:'store_a', 'tiny', 1) \g /dev/null
 select test.ok((select plan_code from app.current_subscription(:'store_a')) = 'tiny', 'التفعيل اليدوي من مدير المنصة');
 select test.login(:'store_a', :'owner_a', 'owner');
 set role authenticated;
-insert into app.customers (id, store_id, branch_id, name, default_currency) values (gen_random_uuid(), :'store_a', :'branch_a1', 'زبون 2', 'YER');
-select test.fails($$insert into app.customers (id, store_id, branch_id, name, default_currency) values (gen_random_uuid(), '$$ || :'store_a' || $$', '$$ || :'branch_a1' || $$', 'زبون 3', 'YER')$$,
-  'plan_customer_limit', 'حد الباقة يمنع إضافة زبون فوق الحد');
-update app.customers set status = 'archived' where name = 'زبون 2';
-insert into app.customers (id, store_id, branch_id, name, default_currency) values (gen_random_uuid(), :'store_a', :'branch_a1', 'زبون 3', 'YER');
-select test.ok(true, 'أرشفة زبون تفتح مكاناً ضمن حد الباقة');
-select test.fails($$select app.activate_subscription('$$ || :'store_a' || $$', 'premium', 12)$$,
+insert into app.customers (id, store_id, branch_id, name, default_currency)
+select gen_random_uuid(), :'store_a', :'branch_a1', 'زبون ' || i, 'YER' from generate_series(2, 301) i;
+select test.ok(true, 'الزبائن بلا حد في كل الباقات (300 زبون إضافي)');
+select test.fails($$select app.add_branch('فرع زائد')$$, 'plan_branch_limit', 'حد الفروع في الباقة يمنع فرعاً جديداً');
+select test.fails($$select app.add_employee('زائد', gen_random_uuid(), array[]::uuid[])$$, 'plan_user_limit',
+  'حد المستخدمين يمنع موظفاً جديداً');
+select test.ok((select count(*) from app.branches where store_id = :'store_a') = 2,
+  'النزول لباقة أصغر لا يحذف الفروع الموجودة');
+select test.fails($$select app.activate_subscription('$$ || :'store_a' || $$', 'enterprise', 12)$$,
   'platform_admin_only', 'صاحب البقالة لا يفعّل اشتراكه بنفسه');
 reset role;
 

@@ -35,7 +35,6 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
     final s = ref.watch(sessionProvider);
     final all = ref.watch(customersProvider).valueOrNull;
     final txs = ref.watch(branchTxsProvider).valueOrNull ?? const [];
-    final limit = (s.subscription?['plans'] as Map?)?['customers_limit'] as int?;
     final active = all?.where((c) => c.customer.status != CustomerStatus.archived).length ?? 0;
     final now = DateTime.now();
 
@@ -90,7 +89,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                           style: TextStyle(fontSize: picking ? 18 : 22, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 2),
                       Text(
-                        limit == null ? '$active زبون · ${s.session!.branch.name}' : '$active من $limit في باقتك · ${s.session!.branch.name}',
+                        '$active زبون · ${s.session!.branch.name}',
                         style: TextStyle(fontSize: 13, color: context.ajil.textMuted),
                       ),
                     ]),

@@ -53,6 +53,7 @@ class SettingsScreen extends ConsumerWidget {
               LinkText('تفعيل بكود', onTap: () => _redeem(context, ref), size: 14, weight: FontWeight.w500),
           ]),
         ),
+        const _PlanUsage(),
         if (w.isOwner)
           _group(context, [
             _tile(context, Icons.notifications_active_outlined, 'التنبيهات والتحصيل', () => context.push('/settings/reminders')),
@@ -316,4 +317,35 @@ class _SharedCustomersSwitchState extends ConsumerState<_SharedCustomersSwitch> 
         value: _value ?? true,
         onChanged: _value == null || _busy ? null : _set,
       );
+}
+
+/// حدود الباقة والمستخدم منها: الفروع · المستخدمون · الأجهزة (يحتاج اتصالاً؛ بدون نت لا يظهر)
+class _PlanUsage extends ConsumerWidget {
+  const _PlanUsage();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final api = ref.watch(sessionProvider).api;
+    return FutureBuilder<Map<String, dynamic>>(
+      future: api.myPlan(),
+      builder: (context, snap) {
+        final p = snap.data;
+        if (p == null) return const SizedBox.shrink();
+        final limits = Map<String, dynamic>.from(p['limits'] as Map);
+        final used = Map<String, dynamic>.from(p['used'] as Map);
+        String part(String key, String label) {
+          final l = limits[key];
+          return '$label ${used[key]}${l == null ? '' : ' من $l'}';
+        }
+
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+          child: Text(
+            [part('branches', 'الفروع'), part('users', 'المستخدمون'), part('devices', 'الأجهزة')].join(' · '),
+            style: TextStyle(fontSize: 12.5, color: context.ajil.textMuted),
+          ),
+        );
+      },
+    );
+  }
 }

@@ -143,7 +143,7 @@ class SummaryPage extends StatelessWidget {
             ('في التجربة', '${s['trial']}'),
             ('منتهية', '${s['expired']}'),
             ('تنتهي خلال 7 أيام', '${s['expiring_7d']}'),
-            ('الدخل الشهري المتوقع', '${f.amount(Decimal.parse('${s['mrr']}'), 'YER')} ر.ي'),
+            ('الدخل الشهري المتوقع', f.amount(Decimal.parse('${s['mrr']}'), '${s['mrr_currency'] ?? 'SAR'}', withSymbol: true)),
             ('حركات اليوم', '${s['tx_today']}'),
             ('تنبيهات سلامة مفتوحة', '${s['open_alerts']}'),
           ];
@@ -170,14 +170,37 @@ class SummaryPage extends StatelessWidget {
       );
 }
 
+/// الباقات المتاحة للتفعيل (docs/DECISIONS.md §8) — الحدود في app.plans والأسعار في app.plan_prices
+const _plans = [
+  ('local', 'آجِل جوال (محلية) — فرع · مستخدم · جهاز'),
+  ('cloud', 'سحابة — فرع · مستخدمان · جهازان'),
+  ('business', 'تجاري — 3 فروع · 5 مستخدمين'),
+  ('enterprise', 'مؤسسات — بلا حد'),
+];
+
 String _planName(Object? code) => switch (code) {
       'trial' => 'تجربة',
-      'basic' => 'أساسية',
-      'advanced' => 'متقدمة',
-      'premium' => 'مميزة',
+      'local' => 'محلية',
+      'cloud' => 'سحابة',
+      'business' => 'تجاري',
+      'enterprise' => 'مؤسسات',
+      'basic' => 'أساسية (قديمة)',
+      'advanced' => 'متقدمة (قديمة)',
+      'premium' => 'مميزة (قديمة)',
       null => '—',
       _ => '$code',
     };
+
+/// السعر بالريال السعودي لمدة: السنوي لكل 12 شهراً، والشهري لما دونها (أو جزء من السنوي)
+Decimal? _priceFor(List<Map<String, dynamic>> prices, String plan, int months) {
+  final p = prices.where((r) => r['plan_code'] == plan).firstOrNull;
+  if (p == null) return null;
+  final yearly = Decimal.parse('${p['yearly_price']}');
+  if (months % 12 == 0) return yearly * Decimal.fromInt(months ~/ 12);
+  final monthly = p['monthly_price'];
+  if (monthly != null) return Decimal.parse('$monthly') * Decimal.fromInt(months);
+  return (yearly * Decimal.fromInt(months) / Decimal.fromInt(12)).toDecimal(scaleOnInfinitePrecision: 2);
+}
 
 /// كود التفعيل بمقاطع رباعية كما يُطبع للمندوب: ABCD-EFGH-IJKL
 String _dashed(String c) =>
@@ -238,8 +261,17 @@ class _StoresPageState extends State<StoresPage> {
   }
 
   Future<void> _activate(Map<String, dynamic> s) async {
-    String plan = 'basic';
-    int months = 1;
+    String plan = 'cloud';
+    int months = 12;
+    // خصم ما بقي من سنة المحلية عند الترقية لسحابية، وأسعار الباقات (ريال سعودي)
+    var credit = Decimal.zero;
+    var prices = <Map<String, dynamic>>[];
+    try {
+      credit = Decimal.parse('${await _rpc<dynamic>('upgrade_credit', {'p_store': s['store_id'], 'p_currency': 'SAR'})}');
+      prices = List<Map<String, dynamic>>.from(await _sb.schema('app').from('plan_prices').select().eq('currency', 'SAR'));
+    } catch (_) {}
+    const f = MoneyFormat();
+    if (!mounted) return;
     final ref = TextEditingController();
     final extra = TextEditingController(text: '0');
     final ok = await showDialog<bool>(
@@ -253,11 +285,7 @@ class _StoresPageState extends State<StoresPage> {
               DropdownButtonFormField(
                 value: plan,
                 decoration: const InputDecoration(labelText: 'الباقة'),
-                items: const [
-                  DropdownMenuItem(value: 'basic', child: Text('أساسية — 200 زبون')),
-                  DropdownMenuItem(value: 'advanced', child: Text('متقدمة — 500 زبون')),
-                  DropdownMenuItem(value: 'premium', child: Text('مميزة — غير محدود')),
-                ],
+                items: [for (final (code, label) in _plans) DropdownMenuItem(value: code, child: Text(label))],
                 onChanged: (v) => set(() => plan = v!),
               ),
               DropdownButtonFormField(
@@ -273,6 +301,19 @@ class _StoresPageState extends State<StoresPage> {
               ),
               TextField(controller: extra, decoration: const InputDecoration(labelText: 'فروع إضافية'), keyboardType: TextInputType.number),
               TextField(controller: ref, decoration: const InputDecoration(labelText: 'مرجع الدفع (رقم الحوالة…)')),
+              const SizedBox(height: 12),
+              Builder(builder: (_) {
+                final price = _priceFor(prices, plan, months);
+                final useCredit = plan != 'local' && credit > Decimal.zero;
+                final due = price == null ? null : (useCredit ? price - credit : price);
+                return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (price != null) Text('السعر: ${f.amount(price, 'SAR', withSymbol: true)}'),
+                  if (useCredit) Text('خصم ما بقي من المحلية: ${f.amount(credit, 'SAR', withSymbol: true)} — تبدأ الباقة فوراً'),
+                  if (due != null)
+                    Text('المطلوب: ${f.amount(due < Decimal.zero ? Decimal.zero : due, 'SAR', withSymbol: true)}',
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                ]);
+              }),
             ]),
           ),
           actions: [
@@ -385,8 +426,8 @@ class CodesPage extends StatefulWidget {
 }
 
 class _CodesPageState extends State<CodesPage> {
-  String _plan = 'basic';
-  int _months = 1;
+  String _plan = 'cloud';
+  int _months = 12;
   final _count = TextEditingController(text: '10');
   final _agent = TextEditingController();
   List<String> _new = const [];
@@ -413,11 +454,7 @@ class _CodesPageState extends State<CodesPage> {
             child: DropdownButtonFormField(
               value: _plan,
               decoration: const InputDecoration(labelText: 'الباقة'),
-              items: const [
-                DropdownMenuItem(value: 'basic', child: Text('أساسية')),
-                DropdownMenuItem(value: 'advanced', child: Text('متقدمة')),
-                DropdownMenuItem(value: 'premium', child: Text('مميزة')),
-              ],
+              items: [for (final (code, _) in _plans) DropdownMenuItem(value: code, child: Text(_planName(code)))],
               onChanged: (v) => setState(() => _plan = v!),
             ),
           ),

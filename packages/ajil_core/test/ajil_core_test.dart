@@ -154,8 +154,8 @@ void main() {
       expect(Identity.derivedEmail('777123456', 2), 'u2.777123456@users.ajil.app');
     });
     test('قراءة خطأ الخادم', () {
-      final e = AjilError.parse('PostgrestException(message: plan_customer_limit: وصلت لحد الباقة (200 زبون), code: P0001)');
-      expect(e.code, 'plan_customer_limit');
+      final e = AjilError.parse('PostgrestException(message: plan_branch_limit: وصلت لحد الفروع في باقتك (3), code: P0001)');
+      expect(e.code, 'plan_branch_limit');
       expect(AjilError.parse({'code': 'otp_wrong', 'message': 'الرمز غير صحيح'}).message, 'الرمز غير صحيح');
       expect(AjilError.parse('SocketException: Failed host lookup').code, 'offline');
       expect(AjilError.parse('offline: x').isPermanent, isFalse);

@@ -51,7 +51,7 @@ class FakeApi implements RemoteApi {
         continue;
       }
       if (server.rejectIds.contains(id)) {
-        results.add(PushResult(id, 'rejected', null, 'plan_customer_limit: وصلت لحد الباقة'));
+        results.add(PushResult(id, 'rejected', null, 'subscription_expired: الاشتراك منتهٍ — البيانات للقراءة فقط'));
         continue;
       }
       final tx = LedgerTx(
@@ -227,7 +227,7 @@ void main() {
     await a.sync.syncNow();
     final txs = await a.repo.watchTxs(c.id).first;
     expect(txs.firstWhere((t) => t.id == bad.id).sync, SyncState.failed);
-    expect(txs.firstWhere((t) => t.id == bad.id).syncError, contains('حد الباقة'));
+    expect(txs.firstWhere((t) => t.id == bad.id).syncError, contains('الاشتراك منتهٍ'));
     expect((await a.balancesOf(c.id))['YER']!.balance, d('50'));
   });
 

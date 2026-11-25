@@ -63,7 +63,7 @@ cd app && flutter pub get && flutter test && flutter run
 
 ## الحالة الحالية
 - ✅ المرحلة 0: التحليل والتصميم (8 شاشات)
-- ✅ المرحلة 1: قاعدة البيانات — 16 migrations و **237 اختباراً ناجحاً** (`supabase/tests/`، تُشغَّل داخل حاوية `supabase_db_ajil` لأن psql غير مثبت على Windows)، pg_cron مفعّل ومجدول
+- ✅ المرحلة 1: قاعدة البيانات — 17 migrations و **283 اختباراً ناجحاً** (`supabase/tests/`، تُشغَّل داخل حاوية `supabase_db_ajil` لأن psql غير مثبت على Windows)، pg_cron مفعّل ومجدول
 - ✅ تقوية العزل (migration 12 + `isolation_test.sql`): الوعد يتحقق من الزبون، `created_by` من التوكن، الموظف الموقوف يفقد الوصول فوراً، EXECUTE مسحوبة من public/anon (كل دالة جديدة في `app` تحتاج `revoke execute … from public, anon`)، `current_subscription` لبقالتي فقط، OTP والأكواد بـ `gen_random_bytes`
 - ✅ المرحلة 2.1: Edge Functions — send-otp, register-store, add-employee, reset-password, sync-push — مجرّبة محلياً بـ curl + 6 اختبارات للمنطق المشترك
 - ✅ المرحلة 2.2: `packages/ajil_core` — 49 اختباراً ناجحاً
@@ -80,6 +80,7 @@ cd app && flutter pub get && flutter test && flutter run
 - ✅ الخط **Tajawal** في التطبيق والإدارة وملفات PDF (400/500/700، لا 600) — مُتحقَّق على محاكي Android
 - ✅ تشفير القاعدة المحلية بـ SQLCipher: مفتاح 256 بت للجهاز في التخزين الآمن، تحويل القاعدة القديمة في مكانها، ويرفض العمل بلا SQLCipher. **لا تُرجع `drift_flutter` أو `sqlite3_flutter_libs`**. `flutter test` 23 (+2 على الجوال فقط)، و`integration_test/db_encryption_test.dart` 5/5 على المحاكي
 - ✅ **الزبون في كل الفروع** (migration 16 + `shared_customers_test.sql`): إعداد `store_settings.shared_customers` (افتراضي نعم، `app.set_shared_customers` للمالك). `customers.branch_id` = فرع الإنشاء، الحركة في أي فرع، الإلغاء من فرع الأصل. الرصيد لكل **(زبون، فرع، عملة)**. الموظف يرى الزبائن وإجمالي كل فرع، والحركات لفروعه فقط (`app.can_see_branch_row`). في التطبيق: `LocalBranchBalances` (drift v3)، `CustomerWithBalance.others/totals`، بطاقة «كل الفروع»، وسقف الدين على الإجمالي. `flutter test` 26
+- ✅ **الباقات الجديدة** (migration 17 + `plans_test.sql`): trial · local «آجِل جوال» · cloud · business · enterprise بحدود فروع/مستخدمين/أجهزة (`app.plan_limits`)، والزبائن بلا حد (حُذف `plan_customer_limit`). الأسعار في `app.plan_prices` لمدير المنصة فقط — **لا أسعار في التطبيق**. الاشتراك الساري = آخر تفعيل بدأ، والترقية من المحلية تبدأ فوراً مع `app.upgrade_credit`. التطبيق يقرأ `app.my_plan()`
 - ⏭️ التفاصيل والخطوات: `docs/NEXT_TASKS.md`
 
 حدّث هذا القسم و `docs/NEXT_TASKS.md` في نهاية كل جلسة عمل.

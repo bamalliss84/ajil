@@ -187,9 +187,9 @@ select app.otp_issue('777200103', 'register') as otp_c \gset
 select test.ok(:'otp_a' ~ '^[0-9]{6}$' and not (:'otp_a' = :'otp_b' and :'otp_b' = :'otp_c'),
   'رمز OTP من 6 أرقام ولا يتأثر بـ setseed (لا يعتمد random())');
 select setseed(0.42) \g /dev/null
-select app.generate_codes('basic', 1, 1) as code_a \gset
+select app.generate_codes('cloud', 1, 1) as code_a \gset
 select setseed(0.42) \g /dev/null
-select app.generate_codes('basic', 1, 1) as code_b \gset
+select app.generate_codes('cloud', 1, 1) as code_b \gset
 select test.ok(:'code_a' ~ '^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$' and :'code_a' <> :'code_b',
   'أكواد التفعيل لا تتأثر بـ setseed (لا تعتمد random())');
 select test.ok(pg_get_functiondef('app.otp_issue(text,text)'::regprocedure) ~ 'gen_random_bytes'

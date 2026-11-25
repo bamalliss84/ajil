@@ -122,12 +122,23 @@ class SupabaseRemoteApi implements RemoteApi {
 
   Future<Map<String, dynamic>?> currentSubscription(String storeId) async {
     final rows = await _t('subscriptions')
-        .select('plan_code, expires_at, plans(name_ar, customers_limit)')
+        .select('plan_code, expires_at, plans(name_ar, branches_included, users_limit, devices_limit, is_cloud)')
         .eq('store_id', storeId)
         .lte('starts_at', DateTime.now().toUtc().toIso8601String())
-        .order('expires_at', ascending: false)
+        // آخر تفعيل هو الساري (مثل app.current_subscription) — الترقية من المحلية تسري فوراً
+        .order('starts_at', ascending: false)
+        .order('created_at', ascending: false)
         .limit(1);
     return rows.isEmpty ? null : rows.first;
+  }
+
+  /// باقتي: الاسم والحدود والمستخدم منها {limits: {branches, users, devices}, used: {...}} — بلا أسعار
+  Future<Map<String, dynamic>> myPlan() async {
+    try {
+      return await _rpc<Map<String, dynamic>>('my_plan');
+    } catch (e) {
+      _rethrow(e);
+    }
   }
 
   Future<Map<String, dynamic>> registerDevice(String label) async {

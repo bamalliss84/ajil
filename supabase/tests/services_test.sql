@@ -133,13 +133,13 @@ select test.ok(not (app.set_employee(:'e1', false)).is_active, 'المالك ي�
 -- ---------------------------------------------------------------------
 reset role;
 select set_config('request.jwt.claims', '', false);
-select app.generate_codes('advanced', 3, 2, 'مندوب المكلا') as code1 limit 1 \gset
+select app.generate_codes('business', 3, 2, 'مندوب المكلا') as code1 limit 1 \gset
 select test.ok(:'code1' ~ '^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$', 'كود التفعيل بصيغة XXXX-XXXX-XXXX');
 select test.login(:'s1', :'o1', 'owner');
 set role authenticated;
-select test.fails($$select app.generate_codes('premium', 12, 5)$$, 'platform_admin_only', 'المالك لا يولّد أكواداً');
+select test.fails($$select app.generate_codes('enterprise', 12, 5)$$, 'platform_admin_only', 'المالك لا يولّد أكواداً');
 select (app.redeem_code(lower(:'code1'))).plan_code as redeemed \gset
-select test.ok(:'redeemed' = 'advanced', 'المالك يفعّل اشتراكه بالكود (بدون حساسية للأحرف)');
+select test.ok(:'redeemed' = 'business', 'المالك يفعّل اشتراكه بالكود (بدون حساسية للأحرف)');
 select test.ok((select expires_at > now() + interval '3 months' from app.current_subscription(:'s1')),
   'الكود يضيف المدة فوق التجربة الحالية ولا يضيعها');
 select test.fails($$select app.redeem_code('$$ || :'code1' || $$')$$, 'code_used', 'الكود يُستخدم مرة واحدة');

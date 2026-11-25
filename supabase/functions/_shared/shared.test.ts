@@ -29,8 +29,8 @@ test("البريد الداخلي من رقم البقالة ورقم المست
 });
 
 test("قراءة أخطاء قاعدة البيانات العربية", () => {
-  eq(parseDbError("plan_customer_limit: وصلت لحد الباقة (200 زبون)"),
-    { code: "plan_customer_limit", message: "وصلت لحد الباقة (200 زبون)" });
+  eq(parseDbError("plan_branch_limit: وصلت لحد الفروع في باقتك (3)"),
+    { code: "plan_branch_limit", message: "وصلت لحد الفروع في باقتك (3)" });
   eq(parseDbError("some random error").code, "server_error");
 });
 
