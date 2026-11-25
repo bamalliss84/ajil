@@ -56,6 +56,7 @@ dependencies:
   intl: any
   connectivity_plus: ^6.1.1
   excel: ^4.0.6
+  file_picker: ^8.1.2   # «استعادة بقالتي» من ملف نسخة (.ajil)
 
 dev_dependencies:
   flutter_test:

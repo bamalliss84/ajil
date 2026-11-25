@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'core/theme.dart';
 import 'features/auth/device_pending_screen.dart';
 import 'features/auth/local_activate_screen.dart';
+import 'features/backup/restore_screen.dart';
 import 'features/auth/local_start_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/register_screen.dart';
@@ -49,7 +50,7 @@ class _AjilAppState extends ConsumerState<AjilApp> {
       refreshListenable: session,
       initialLocation: '/',
       redirect: (context, state) {
-        const public = {'/login', '/register', '/reset', '/start'};
+        const public = {'/login', '/register', '/reset', '/start', '/restore'};
         final loc = state.matchedLocation;
         switch (session.stage) {
           case SessionStage.loggedOut:
@@ -69,6 +70,7 @@ class _AjilAppState extends ConsumerState<AjilApp> {
         GoRoute(path: '/register', builder: (_, __) => const RegisterScreen()),
         GoRoute(path: '/start', builder: (_, __) => const LocalStartScreen()),
         GoRoute(path: '/activate', builder: (_, __) => const LocalActivateScreen()),
+        GoRoute(path: '/restore', builder: (_, __) => const RestoreScreen()),
         GoRoute(path: '/reset', builder: (_, __) => const ResetPasswordScreen()),
         GoRoute(path: '/set-pin', builder: (_, __) => const SetPinScreen()),
         GoRoute(path: '/lock', builder: (_, __) => const LockScreen()),

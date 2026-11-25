@@ -5,7 +5,7 @@ const enc = new TextEncoder();
 
 /** نص الرسالة الجاهزة التي يرسلها العميل بضغطته */
 export function verifyText(purpose: string, code: string): string {
-  const word = purpose === "reset_owner" ? "استعادة" : purpose === "transfer" ? "نقل" : "تفعيل";
+  const word = purpose === "reset_owner" ? "استعادة" : purpose === "transfer" ? "نقل" : purpose === "restore" ? "استرجاع" : "تفعيل";
   return `${word} آجل ${code}`;
 }
 

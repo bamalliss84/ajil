@@ -20,6 +20,7 @@ import '../security/app_lock.dart';
 import '../services/notifications.dart';
 import '../data/local/mappers.dart';
 import '../services/license_verifier.dart';
+import '../services/local_backup.dart';
 import 'local_store.dart';
 import 'theme_controller.dart';
 
@@ -88,6 +89,11 @@ class SessionController extends ChangeNotifier {
   /// ترخيص الباقة المحلية بعد الشراء (null أثناء التجربة)، وإيقاف الجهاز من الخادم
   License? license;
   bool licenseRevoked = false;
+
+  /// النسخ الاحتياطي للباقة المحلية (DECISIONS §5)
+  LocalBackup? backup;
+  DateTime? lastBackupAt;
+  bool _backupRunning = false;
 
   /// بقالة على هذا الجوال فقط: لا خادم ولا مزامنة
   bool get isLocal => session?.local == true;
@@ -191,7 +197,11 @@ class SessionController extends ChangeNotifier {
     trial = LocalTrial.fromKv(await db!.kvGet('trial_started_at'), await db!.kvGet('clock_last_seen')) ??
         LocalTrial(p.createdAt, p.createdAt);
     await _loadLicense(p);
+    backup = LocalBackup(db!, storage);
+    lastBackupAt = await backup!.lastBackupAt();
     await _touchClock();
+    // نسخة يومية على الخادم عند توفر النت (بصمت، بعد فتح التطبيق بقليل)
+    Future.delayed(const Duration(seconds: 15), () => autoBackup());
     // التحقق من الخادم عند توفر النت (بصمت): التجديد، أو إيقاف الجهاز بعد النقل
     if (license != null && license!.shouldRefresh(_now)) unawaited(refreshLicense(quiet: true));
     _clockTimer?.cancel();
@@ -300,6 +310,86 @@ class SessionController extends ChangeNotifier {
     } catch (e) {
       if (!quiet) rethrow;
     }
+  }
+
+  String get _deviceLabel => 'جوال ${local?.ownerName ?? ''}'.trim();
+
+  /// نسخة الآن: تُنشأ دائماً، وتُرفع للخادم إن توفر النت. [file] للمشاركة («أرسل لنفسك»).
+  Future<({Uint8List file, BackupMeta meta, bool uploaded, Object? error})> backupNow({bool upload = true}) async {
+    final p = local;
+    final b = backup;
+    if (p == null || b == null) throw const AjilError('x', 'لا توجد بقالة على هذا الجوال');
+    final r = await b.create(p, deviceLabel: _deviceLabel);
+    lastBackupAt = DateTime.now();
+    var uploaded = false;
+    Object? error;
+    if (upload) {
+      try {
+        await api.backupUpload(
+          storeId: p.storeId,
+          register: {
+            'phone': p.storePhone,
+            'store_name': p.storeName,
+            'device_key': identity.deviceKey,
+            'public_key': identity.publicKeySpkiB64,
+            'key': await b.key(p.storeId),
+          },
+          meta: r.meta.toJson(),
+          file: r.file,
+        );
+        await b.markUploaded();
+        uploaded = true;
+      } catch (e) {
+        error = e;
+      }
+    }
+    notifyListeners();
+    return (file: r.file, meta: r.meta, uploaded: uploaded, error: error);
+  }
+
+  /// نسخة يومية تلقائية على الخادم (لا شيء إن لم يتوفر النت)
+  Future<void> autoBackup() async {
+    final b = backup;
+    if (!isLocal || b == null || _backupRunning) return;
+    final last = await b.lastUploadAt();
+    if (last != null && DateTime.now().difference(last) < const Duration(hours: 20)) return;
+    _backupRunning = true;
+    try {
+      await backupNow();
+    } catch (_) {
+      // لا اتصال أو خطأ مؤقت: نحاول لاحقاً
+    } finally {
+      _backupRunning = false;
+    }
+  }
+
+  /// الدفتر غير محمي: لا نسخة، أو آخر نسخة أقدم من 7 أيام
+  bool get backupStale => lastBackupAt == null || DateTime.now().difference(lastBackupAt!) > const Duration(days: 7);
+
+  /// «استعادة بقالتي» على هذا الجوال من نسخة (من الخادم أو من ملف) بعد التحقق عبر واتساب.
+  /// البقالة تعود بنفس معرّفاتها؛ الترخيص لا ينتقل (مربوط بالجوال القديم — النقل خطوة منفصلة).
+  Future<void> restoreLocal({required String token, required Uint8List file, required String key}) async {
+    if (kIsWeb) throw const AjilError('local_web', 'الاسترجاع على الجوال فقط');
+    if (await LocalStoreProfile.read(storage) != null) {
+      throw const AjilError('local_exists', 'توجد بقالة على هذا الجوال');
+    }
+    final d = LocalBackup.decode(file, key);
+    final p = d.profile;
+    // هذا الجوال يصير صاحب رفع النسخ (والقديم يُرفض) — قبل الكتابة، فإن فشل لا يتغير شيء
+    await api.restoreRebind(token, p.storeId);
+    await db?.close();
+    db = null;
+    final target = AppDatabase.forStore(p.storeId, key: _dbKey.obtain);
+    try {
+      await LocalBackup.writeInto(target, d.payload);
+    } finally {
+      await target.close();
+    }
+    await LocalBackup.saveKey(storage, p.storeId, key);
+    await p.write(storage);
+    await _openLocal(p);
+    stage = SessionStage.needsPin;
+    notifyListeners();
   }
 
   /// بريد Google للنسخ الاحتياطي (اختياري؛ الربط الفعلي بـ Drive عند أول اتصال)

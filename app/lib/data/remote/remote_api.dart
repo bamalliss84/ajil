@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:ajil_core/ajil_core.dart';
 import 'package:http/http.dart' as http;
@@ -300,6 +301,34 @@ class SupabaseRemoteApi implements RemoteApi {
         'public_key': identity.publicKeySpkiB64,
         'device_key': identity.deviceKey,
         'store': store,
+      });
+
+  /// رفع نسخة احتياطية مشفّرة (الباقة المحلية): أول مرة تسجّل البقالة ومفتاح النسخ
+  Future<void> backupUpload({
+    required String storeId,
+    required Map<String, dynamic> register,
+    required Map<String, dynamic> meta,
+    required Uint8List file,
+  }) =>
+      _signedFn('backup-upload', storeId, {'register': register, 'meta': meta, 'data': base64Encode(file)});
+
+  /// «استعادة بقالتي»: بعد التحقق عبر واتساب ← {token, stores: [{store_id, store_name, backup_key, backups[]}]}
+  Future<Map<String, dynamic>> restoreOpen(String phone, PhoneProof proof) =>
+      _fn('backup-restore', {'action': 'open', 'phone': phone, ...proof.toBody()});
+
+  Future<Uint8List> restoreDownload(String token, String backupId) async =>
+      base64Decode((await _fn('backup-restore', {'action': 'download', 'token': token, 'backup_id': backupId}))['data']);
+
+  Future<String> restoreKey(String token, String storeId) async =>
+      (await _fn('backup-restore', {'action': 'key', 'token': token, 'store_id': storeId}))['backup_key'] as String;
+
+  /// الجوال الجديد يصير صاحب رفع النسخ
+  Future<void> restoreRebind(String token, String storeId) => _fn('backup-restore', {
+        'action': 'rebind',
+        'token': token,
+        'store_id': storeId,
+        'device_key': identity.deviceKey,
+        'public_key': identity.publicKeySpkiB64,
       });
 
   /// تحديث الترخيص أو تجديده بكود ← {license} | {revoked: true} | {cloud: true}

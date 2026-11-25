@@ -1,5 +1,5 @@
 // بدء التحقق العكسي عبر واتساب (docs/DECISIONS.md §7)
-// POST { phone, purpose: "register" | "reset_owner" | "transfer" }
+// POST { phone, purpose: "register" | "reset_owner" | "transfer" | "restore" }
 // ← { request_id, secret, code, text, wa_number, wa_link, expires_at }
 // التطبيق يفتح wa_link (رقم المنصة + الرسالة جاهزة) والعميل يضغط «إرسال» بنفسه، ثم يسأل wa-verify-status بسرّه.
 import { dbError, env, handler, json, serviceClient } from "../_shared/http.ts";
@@ -8,7 +8,7 @@ import { verifyText, waLink } from "../_shared/whatsapp.ts";
 
 Deno.serve(handler(async (req) => {
   const { phone, purpose } = await req.json();
-  if (!["register", "reset_owner", "transfer"].includes(purpose)) {
+  if (!["register", "reset_owner", "transfer", "restore"].includes(purpose)) {
     throw new AppError("purpose_invalid", "نوع الطلب غير صحيح");
   }
   const p = normalizePhone(String(phone ?? ""));

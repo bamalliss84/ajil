@@ -19,7 +19,7 @@ if (-not $Text) {
   $row = docker exec $DbContainer psql -U postgres -d postgres -tA -c $sql
   if (-not $row) { throw "لا يوجد طلب تحقق ينتظر للرقم $local — اضغط «تحقق عبر واتساب» في التطبيق أولاً" }
   $purpose, $code = $row.Trim() -split ' '
-  $word = switch ($purpose) { 'reset_owner' { 'استعادة' } 'transfer' { 'نقل' } default { 'تفعيل' } }
+  $word = switch ($purpose) { 'reset_owner' { 'استعادة' } 'transfer' { 'نقل' } 'restore' { 'استرجاع' } default { 'تفعيل' } }
   $Text = "$word آجل $code"
 }
 

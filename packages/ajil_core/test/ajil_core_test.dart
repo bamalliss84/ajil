@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:async';
 
 import 'package:ajil_core/ajil_core.dart';
@@ -380,6 +381,50 @@ void main() {
       final l = License.parse(token)!;
       expect(l.shouldRefresh(DateTime.utc(2026, 11, 27)), isFalse);
       expect(l.shouldRefresh(DateTime.utc(2026, 12, 3)), isTrue);
+    });
+  });
+
+  group('النسخة الاحتياطية المشفّرة', () {
+    final meta = BackupMeta(
+      storeId: 's1', storeName: 'بقالة النور', storePhone: '777123456', ownerName: 'سالم', currency: 'YER',
+      createdAt: DateTime.utc(2026, 11, 25, 9), deviceLabel: 'جوال سالم', customers: 3, transactions: 12,
+      balances: {'YER': '15000', 'SAR': '-20'}, schema: 3,
+    );
+    final payload = const BackupPayload({
+      'local_customers': [{'id': 'c1', 'name': 'محمد', 'credit_limit': null}],
+      'local_txs': [{'id': 't1', 'amount': '1500.50', 'device_seq': 7}],
+    });
+
+    test('الحفظ والفك بالمفتاح، والغلاف يُقرأ بلا مفتاح', () {
+      final key = BackupFile.newKey();
+      final file = BackupFile.seal(meta, payload.encode(), key);
+      final m = BackupFile.readMeta(file);
+      expect(m.storeName, 'بقالة النور');
+      expect(m.transactions, 12);
+      expect(m.balances, {'YER': '15000', 'SAR': '-20'});
+      final back = BackupPayload.decode(BackupFile.open(file, key));
+      expect(back.tables['local_txs']!.single['amount'], '1500.50');
+      expect(back.tables['local_customers']!.single['credit_limit'], isNull);
+      // المحتوى ليس نصاً مكشوفاً في الملف
+      expect(utf8.decode(file, allowMalformed: true).contains('1500.50'), isFalse);
+    });
+
+    test('مفتاح خطأ أو غلاف معدَّل أو محتوى معدَّل يُرفض', () {
+      final key = BackupFile.newKey();
+      final file = BackupFile.seal(meta, payload.encode(), key);
+      expect(() => BackupFile.open(file, BackupFile.newKey()),
+          throwsA(isA<AjilError>().having((e) => e.code, 'code', 'backup_key_wrong')));
+      final s = latin1.decode(file);
+      final forged = Uint8List.fromList(latin1.encode(s.replaceFirst('"customers":3', '"customers":9')));
+      expect(BackupFile.readMeta(forged).customers, 9);
+      expect(() => BackupFile.open(forged, key), throwsA(isA<AjilError>()));
+      final flipped = Uint8List.fromList(file)..[file.length - 20] ^= 1;
+      expect(() => BackupFile.open(flipped, key), throwsA(isA<AjilError>()));
+    });
+
+    test('ملف ليس نسخة آجِل', () {
+      expect(() => BackupFile.readMeta(Uint8List.fromList(utf8.encode('hello world, not a backup file at all'))),
+          throwsA(isA<AjilError>().having((e) => e.code, 'code', 'backup_corrupt')));
     });
   });
 }

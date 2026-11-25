@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/config.dart';
 import '../../core/theme.dart';
 import '../auth/local_start_screen.dart' show editGoogleEmail;
+import '../backup/backup_actions.dart';
 import 'theme_screen.dart' show Swatch;
 import '../../state/providers.dart';
 import '../../widgets/common.dart';
@@ -75,6 +76,11 @@ class SettingsScreen extends ConsumerWidget {
         if (!w.local) const _PlanUsage(),
         if (w.local)
           _group(context, [
+            _tile(context, Icons.backup_outlined, 'نسخ احتياطي الآن', () => backupNowUi(context, ref),
+                trailing: s.lastBackupAt == null
+                    ? 'لا توجد'
+                    : intl.DateFormat('d MMM، h:mm a', 'ar').format(s.lastBackupAt!.toLocal())),
+            _tile(context, Icons.send_to_mobile_outlined, 'أرسل نسخة لنفسك (واتساب)', () => shareBackupUi(context, ref)),
             _tile(context, Icons.alternate_email_rounded,
                 s.local?.googleEmail == null ? 'بريد Google للنسخ الاحتياطي' : 'بريد Google: ${s.local!.googleEmail}',
                 () => editGoogleEmail(context, ref)),

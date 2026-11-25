@@ -95,6 +95,10 @@ class _LocalStartScreenState extends ConsumerState<LocalStartScreen> {
             child: LinkText('عندك فروع أو موظفون؟ أنشئ حساباً سحابياً (يحتاج إنترنت)',
                 onTap: () => context.pushReplacement('/register')),
           ),
+          const SizedBox(height: 12),
+          Center(
+            child: LinkText('عندك دفتر على جوال آخر؟ استعادة بقالتي', onTap: () => context.pushReplacement('/restore')),
+          ),
         ]),
       );
 }

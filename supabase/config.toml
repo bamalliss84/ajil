@@ -452,3 +452,9 @@ verify_jwt = false
 
 [functions.wa-webhook]
 verify_jwt = false               # Meta لا ترسل JWT — الحماية بتوقيع X-Hub-Signature-256
+
+[functions.backup-upload]
+verify_jwt = false               # البقالة المحلية بلا جلسة: طلب موقّع بمفتاح الجهاز
+
+[functions.backup-restore]
+verify_jwt = false               # استعادة بقالتي على جوال جديد: التحقق عبر واتساب

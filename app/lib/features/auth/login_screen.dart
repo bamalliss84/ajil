@@ -170,6 +170,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     LinkText('نسيت كلمة المرور؟', onTap: () => context.push('/reset')),
                     // الجوال: إنشاء البقالة بدون إنترنت أولاً؛ الويب يحتاج حساباً سحابياً
                     LinkText('إنشاء بقالة جديدة', onTap: () => context.push(kIsWeb ? '/register' : '/start')),
+                    // جوال جديد لبقالة على الباقة المحلية: الدفتر من النسخة الاحتياطية
+                    if (!kIsWeb) LinkText('استعادة بقالتي', onTap: () => context.push('/restore')),
                   ]),
                 ]),
               ),

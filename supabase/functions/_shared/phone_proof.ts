@@ -7,7 +7,7 @@ import { AppError } from "./identity.ts";
 export async function verifyOwnerPhone(
   db: ReturnType<SupabaseClient["schema"]>,
   phone: string,
-  purpose: "register" | "reset_owner" | "transfer",
+  purpose: "register" | "reset_owner" | "transfer" | "restore",
   b: Record<string, unknown>,
   otpField: "code" | "otp" = "code",
 ): Promise<void> {

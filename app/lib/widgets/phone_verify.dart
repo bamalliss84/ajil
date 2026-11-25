@@ -22,12 +22,16 @@ class PhoneVerifyBox extends ConsumerStatefulWidget {
     required this.purpose,
     required this.onChanged,
     this.label = 'رقم جوال البقالة',
+    this.allowSms = true,
   });
 
   final TextEditingController phone;
   final String purpose; // register | reset_owner | transfer
   final ValueChanged<PhoneProof?> onChanged;
   final String label;
+
+  /// الاسترجاع عبر واتساب فقط (لا رمز SMS له)
+  final bool allowSms;
 
   @override
   ConsumerState<PhoneVerifyBox> createState() => _PhoneVerifyBoxState();
@@ -147,6 +151,7 @@ class _PhoneVerifyBoxState extends ConsumerState<PhoneVerifyBox> {
             Text('يفتح واتساب برسالة جاهزة — اضغط «إرسال» فقط، ونكمل تلقائياً.',
                 textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: t.textMuted)),
             const SizedBox(height: 4),
+            if (widget.allowSms)
             Center(
               child: LinkText('واتساب لا يعمل؟ استخدم رمز SMS',
                   onTap: _busy ? null : () => setState(() => _mode = _Mode.sms), size: 13.5),

@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/theme.dart';
-import '../features/auth/local_start_screen.dart' show editGoogleEmail;
+import '../features/backup/backup_actions.dart' show backupNowUi;
 import '../state/providers.dart';
 import 'ui.dart';
 
@@ -115,15 +115,17 @@ class StatusBanner extends ConsumerWidget {
             fg: context.ajil.pendingText,
             action: owner ? (licensed ? ('تجديد', () => context.push('/settings')) : ('تفعيل', () => context.push('/activate'))) : null,
           ),
-        _Banner(
-          icon: Icons.shield_outlined,
-          text: s.local?.googleEmail == null
-              ? 'دفترك غير محمي — اربط بريدك لحفظ نسخة في Google Drive'
-              : 'دفترك غير محمي — تُربط ${s.local!.googleEmail} بـ Google Drive عند توفر الإنترنت',
-          bg: context.ajil.infoBg,
-          fg: context.ajil.infoText,
-          action: ('البريد', () => editGoogleEmail(context, ref)),
-        ),
+        // لا نسخة، أو آخر نسخة أقدم من 7 أيام (DECISIONS §5)
+        if (s.backupStale)
+          _Banner(
+            icon: Icons.shield_outlined,
+            text: s.lastBackupAt == null
+                ? 'دفترك غير محمي — لا توجد نسخة احتياطية بعد'
+                : 'دفترك غير محمي — آخر نسخة احتياطية منذ ${DateTime.now().difference(s.lastBackupAt!).inDays} أيام',
+            bg: context.ajil.infoBg,
+            fg: context.ajil.infoText,
+            action: ('نسخ الآن', () => backupNowUi(context, ref)),
+          ),
       ]);
     }
     if (s.subscriptionExpired) {

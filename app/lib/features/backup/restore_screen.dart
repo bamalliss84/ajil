@@ -1,0 +1,152 @@
+import 'package:ajil_core/ajil_core.dart';
+import 'package:decimal/decimal.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart' as intl;
+
+import '../../core/config.dart';
+import '../../core/theme.dart';
+import '../../data/remote/remote_api.dart' show PhoneProof;
+import '../../state/providers.dart';
+import '../../widgets/common.dart';
+import '../../widgets/phone_verify.dart';
+
+/// «استعادة بقالتي» على جوال جديد (docs/DECISIONS.md §5) — بلا دعم ولا وكيل:
+/// 1) تحقق عبر واتساب  2) النسخ الأحدث أولاً (الأحدث مختارة)  3) «استرجاع» ← المفتاح من الخادم ← الدفتر هنا.
+/// بديل: «من ملف» لنسخة أرسلتها لنفسك.
+class RestoreScreen extends ConsumerStatefulWidget {
+  const RestoreScreen({super.key});
+  @override
+  ConsumerState<RestoreScreen> createState() => _RestoreScreenState();
+}
+
+class _RestoreScreenState extends ConsumerState<RestoreScreen> {
+  final _phone = TextEditingController();
+  bool _busy = false;
+  String? _token;
+  List<Map<String, dynamic>> _stores = const [];
+  String? _selected; // معرّف النسخة
+
+  Future<void> _run(Future<void> Function() f) async {
+    setState(() => _busy = true);
+    try {
+      await f();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _open(PhoneProof? proof) async {
+    if (proof == null) return;
+    await _run(() async {
+      final phone = Identity.normalizePhone(_phone.text, countryCode: AppConfig.countryCode);
+      final r = await ref.read(sessionProvider).api.restoreOpen(phone, proof);
+      final stores = (r['stores'] as List).cast<Map<String, dynamic>>();
+      setState(() {
+        _token = r['token'] as String;
+        _stores = stores;
+        final first = stores.expand((s) => (s['backups'] as List)).cast<Map<String, dynamic>>().firstOrNull;
+        _selected = first?['id'] as String?;
+      });
+    });
+  }
+
+  Future<void> _restoreSelected() => _run(() async {
+        final s = ref.read(sessionProvider);
+        final store = _stores.firstWhere((st) => (st['backups'] as List).any((b) => b['id'] == _selected));
+        final file = await s.api.restoreDownload(_token!, _selected!);
+        await s.restoreLocal(token: _token!, file: file, key: store['backup_key'] as String);
+      });
+
+  Future<void> _fromFile() => _run(() async {
+        final picked = await FilePicker.platform.pickFiles(withData: true);
+        final bytes = picked?.files.single.bytes;
+        if (bytes == null) return;
+        final meta = BackupFile.readMeta(bytes);
+        if (!mounted) return;
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(meta.storeName),
+            content: Text(_describe(meta)),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('استرجاع')),
+            ],
+          ),
+        );
+        if (ok != true) return;
+        final s = ref.read(sessionProvider);
+        final key = await s.api.restoreKey(_token!, meta.storeId);
+        await s.restoreLocal(token: _token!, file: bytes, key: key);
+      });
+
+  String _describe(BackupMeta m) {
+    final f = ref.read(moneyFormatProvider);
+    final bal = m.balances.entries
+        .where((e) => Decimal.tryParse(e.value) != Decimal.zero)
+        .map((e) => f.amount(Decimal.parse(e.value), e.key, withSymbol: true))
+        .join(' · ');
+    return '${intl.DateFormat('EEEE d MMMM y — h:mm a', 'ar').format(m.createdAt.toLocal())}\n'
+        '${m.customers} زبون · ${m.transactions} حركة${bal.isEmpty ? '' : '\nالأرصدة: $bal'}\n${m.deviceLabel}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.ajil;
+    final backups = <(Map<String, dynamic> store, Map<String, dynamic> b)>[
+      for (final s in _stores)
+        for (final b in (s['backups'] as List).cast<Map<String, dynamic>>()) (s, b),
+    ];
+    return Scaffold(
+      appBar: const AjilHeader(title: 'استعادة بقالتي'),
+      body: ListView(padding: const EdgeInsets.all(20), children: [
+        InfoStrip(
+          icon: Icons.restore_rounded,
+          bg: t.primaryLight,
+          fg: t.primaryDark,
+          text: 'تحقق من رقم البقالة عبر واتساب، ثم اختر النسخة. يحتاج إنترنت.',
+        ),
+        const SizedBox(height: 18),
+        if (_token == null)
+          PhoneVerifyBox(phone: _phone, purpose: 'restore', allowSms: false, onChanged: _open)
+        else ...[
+          if (backups.isEmpty)
+            Text('لا توجد نسخ على خادم آجِل لهذا الرقم. استرجع من ملف أرسلته لنفسك.',
+                style: TextStyle(color: t.textMuted))
+          else ...[
+            Text('النسخ (الأحدث أولاً)', style: TextStyle(fontWeight: FontWeight.w700, color: t.textMuted)),
+            const SizedBox(height: 8),
+            for (final (s, b) in backups)
+              SectionCard(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: EdgeInsets.zero,
+                child: RadioListTile<String>(
+                  value: b['id'] as String,
+                  groupValue: _selected,
+                  onChanged: _busy ? null : (v) => setState(() => _selected = v),
+                  title: Text(s['store_name'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(_describe(BackupMeta.fromJson(Map<String, dynamic>.from(b['meta'] as Map)))),
+                ),
+              ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: _busy || _selected == null ? null : _restoreSelected,
+              child: const Text('استرجاع'),
+            ),
+          ],
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _fromFile,
+            icon: const Icon(Icons.file_open_outlined),
+            label: const Text('من ملف'),
+          ),
+        ],
+        if (_busy) const Padding(padding: EdgeInsets.only(top: 16), child: Center(child: CircularProgressIndicator())),
+      ]),
+    );
+  }
+}
