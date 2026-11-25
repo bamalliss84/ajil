@@ -2,6 +2,7 @@
 import { canonicalString, checkTimestamp, derToRaw, sha256Hex, verifySignature } from "./signature.ts";
 import { derivedEmail, normalizePhone, parseDbError } from "./identity.ts";
 import { b64url, licensePayload, signLicense, verifyLicense } from "./license.ts";
+import { fakeWebhook, hmacSha256Hex, parseWebhook, verifyMetaSignature, verifyText, waLink } from "./whatsapp.ts";
 
 type T = { name: string; fn: () => void | Promise<void> };
 export const tests: T[] = [];
@@ -83,4 +84,27 @@ test("الترخيص الموقّع يُقبل، وتعديل الانتهاء �
   const forged = b64url(new TextEncoder().encode(JSON.stringify({ ...p, exp: "2099-01-01T00:00:00.000Z" })));
   eq(await verifyLicense(spki, `${forged}.${sig}`), null, "forged exp");
   eq(await verifyLicense(spki, head), null, "no signature");
+});
+
+test("واتساب: الرسالة الجاهزة والرابط", () => {
+  eq(verifyText("register", "482913"), "تفعيل آجل 482913");
+  eq(verifyText("reset_owner", "000111"), "استعادة آجل 000111");
+  eq(waLink("+967 700000000", "تفعيل آجل 1"), "https://wa.me/967700000000?text=" + encodeURIComponent("تفعيل آجل 1"));
+});
+
+test("واتساب: توقيع Meta يُقبل والمعدَّل يُرفض", async () => {
+  const body = JSON.stringify(fakeWebhook("967777123456", "تفعيل آجل 482913"));
+  const sig = "sha256=" + await hmacSha256Hex("app-secret", body);
+  eq(await verifyMetaSignature("app-secret", body, sig), true, "صحيح");
+  eq(await verifyMetaSignature("app-secret", body + " ", sig), false, "جسم معدَّل");
+  eq(await verifyMetaSignature("other", body, sig), false, "سر آخر");
+  eq(await verifyMetaSignature("app-secret", body, null), false, "بلا توقيع");
+});
+
+test("واتساب: استخراج الرسائل النصية فقط من webhook", () => {
+  const p = fakeWebhook("967777123456", "تفعيل آجل 482913") as { entry: { changes: { value: Record<string, unknown> }[] }[] };
+  (p.entry[0].changes[0].value.messages as unknown[]).push({ from: "967700", type: "image", image: {} });
+  p.entry[0].changes.push({ value: { statuses: [{ status: "read" }] } });
+  eq(parseWebhook(p), [{ from: "967777123456", body: "تفعيل آجل 482913" }]);
+  eq(parseWebhook({}), []);
 });

@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
+import '../../data/remote/remote_api.dart' show PhoneProof;
 import '../../state/providers.dart';
 import '../../widgets/common.dart';
+import '../../widgets/phone_verify.dart';
 
-/// استعادة كلمة مرور المالك برمز OTP. الموظف يطلبها من المالك.
+/// استعادة كلمة مرور المالك بالتحقق عبر واتساب (أو SMS). الموظف يطلبها من المالك.
 class ResetPasswordScreen extends ConsumerStatefulWidget {
   const ResetPasswordScreen({super.key});
   @override
@@ -16,9 +18,8 @@ class ResetPasswordScreen extends ConsumerStatefulWidget {
 
 class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
   final _phone = TextEditingController();
-  final _code = TextEditingController();
+  PhoneProof? _proof;
   final _password = TextEditingController();
-  bool _sent = false;
   bool _busy = false;
 
   Future<void> _run(Future<void> Function() f) async {
@@ -41,28 +42,9 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
         Text('للمالك فقط. إذا كنت موظفاً اطلب من المالك إعادة تعيين كلمة مرورك.',
             style: TextStyle(color: context.ajil.textMuted)),
         const SizedBox(height: 16),
-        TextField(
-          controller: _phone,
-          enabled: !_sent,
-          keyboardType: TextInputType.phone,
-          textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(labelText: 'رقم جوال البقالة'),
-        ),
-        const SizedBox(height: 12),
-        if (!_sent)
-          FilledButton(
-            onPressed: _busy
-                ? null
-                : () => _run(() async {
-                      final dev = await api.sendOtp(Identity.normalizePhone(_phone.text), 'reset_owner');
-                      setState(() => _sent = true);
-                      if (context.mounted) showDevOtp(context, dev);
-                    }),
-            child: const Text('إرسال رمز التحقق'),
-          )
-        else ...[
-          TextField(controller: _code, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الرمز')),
-          const SizedBox(height: 12),
+        PhoneVerifyBox(phone: _phone, purpose: 'reset_owner', onChanged: (p) => setState(() => _proof = p)),
+        const SizedBox(height: 16),
+        if (_proof != null) ...[
           TextField(
             controller: _password,
             obscureText: true,
@@ -73,7 +55,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
             onPressed: _busy
                 ? null
                 : () => _run(() async {
-                      await api.resetOwnerPassword(Identity.normalizePhone(_phone.text), _code.text.trim(), _password.text);
+                      await api.resetOwnerPassword(Identity.normalizePhone(_phone.text), _proof!, _password.text);
                       if (!context.mounted) return;
                       showOk(context, 'تم تغيير كلمة المرور — سجّل الدخول');
                       context.go('/login');

@@ -255,15 +255,11 @@ class SessionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// رمز التحقق لرقم البقالة قبل الشراء (يرجع الرمز في بيئة التطوير فقط)
-  Future<String?> sendActivationOtp(String phone) =>
-      api.sendOtp(Identity.normalizePhone(phone, countryCode: AppConfig.countryCode), 'register');
-
   /// شراء الباقة المحلية (يحتاج إنترنت مرة واحدة): البقالة تُسجَّل على الخادم بنفس معرّفاتها،
   /// وكلمة المرور = كلمة مرور البقالة (شرط النقل لاحقاً). الدفتر يبقى على الجوال.
   Future<void> activateLocal({
     required String phone,
-    required String otp,
+    required PhoneProof proof,
     required String password,
     required String code,
   }) async {
@@ -273,7 +269,7 @@ class SessionController extends ChangeNotifier {
     final r = await api.activateLocal(
       store: p.toClaim(),
       phone: Identity.normalizePhone(phone, countryCode: AppConfig.countryCode),
-      otp: otp.trim(),
+      proof: proof,
       password: password,
       code: code.trim(),
     );

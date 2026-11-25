@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 OUT="$(mktemp -d)"
 TSC="$(command -v tsc || echo "npx -y -p typescript tsc")"
 $TSC --target es2022 --module es2022 --moduleResolution bundler --allowImportingTsExtensions \
-  --rewriteRelativeImportExtensions --strict --lib es2022,dom --outDir "$OUT" identity.ts signature.ts license.ts shared.test.ts
+  --rewriteRelativeImportExtensions --strict --lib es2022,dom --outDir "$OUT" identity.ts signature.ts license.ts whatsapp.ts shared.test.ts
 echo '{"type":"module"}' > "$OUT/package.json"
 cat > "$OUT/run.mjs" <<'JS'
 import { tests } from "./shared.test.js";

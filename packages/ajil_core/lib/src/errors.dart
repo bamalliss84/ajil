@@ -47,6 +47,7 @@ class AjilError implements Exception {
     'device_invalid', 'device_key_mismatch', 'replay_detected', 'store_suspended', 'phone_taken',
     'otp_expired', 'otp_locked', 'otp_rate_limited', 'otp_daily_limit', 'code_invalid', 'code_used',
     'owner_only', 'platform_admin_only', 'delete_forbidden', 'customer_move_forbidden',
+    'wa_request_invalid', 'wa_used', 'wa_not_verified', 'phone_unknown', 'purpose_invalid',
     'trial_expired', 'code_not_local', 'store_exists', 'license_invalid', 'device_revoked', 'otp_wrong', 'password_weak',
   };
 

@@ -1,13 +1,14 @@
 import 'package:ajil_core/ajil_core.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme.dart';
+import '../../data/remote/remote_api.dart' show PhoneProof;
 import '../../state/providers.dart';
 import '../../widgets/common.dart';
+import '../../widgets/phone_verify.dart';
 
-/// إنشاء بقالة: الرقم ← رمز التحقق ← اسم البقالة واسمك وكلمة المرور (تجربة 30 يوماً)
+/// إنشاء بقالة: الرقم ← التحقق عبر واتساب (أو SMS) ← اسم البقالة واسمك وكلمة المرور (تجربة 30 يوماً)
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
   @override
@@ -16,12 +17,11 @@ class RegisterScreen extends ConsumerStatefulWidget {
 
 class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _phone = TextEditingController();
-  final _code = TextEditingController();
+  PhoneProof? _proof;
   final _store = TextEditingController();
   final _owner = TextEditingController();
   final _password = TextEditingController();
   String _currency = 'YER';
-  bool _codeSent = false;
   bool _busy = false;
 
   Future<void> _run(Future<void> Function() f) async {
@@ -35,20 +35,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     }
   }
 
-  Future<void> _sendCode() => _run(() async {
-        final s = ref.read(sessionProvider);
-        final dev = await s.api.sendOtp(Identity.normalizePhone(_phone.text), 'register');
-        setState(() => _codeSent = true);
-        if (dev != null && kDebugMode) _code.text = dev;
-        if (mounted) showDevOtp(context, dev);
-      });
-
   Future<void> _create() => _run(() async {
         final s = ref.read(sessionProvider);
         final phone = Identity.normalizePhone(_phone.text);
         await s.api.registerStore(
           phone: phone,
-          code: _code.text.trim(),
+          proof: _proof!,
           storeName: _store.text,
           ownerName: _owner.text,
           password: _password.text,
@@ -63,23 +55,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         body: ListView(padding: const EdgeInsets.all(20), children: [
           Text('رقم جوالك هو رقم البقالة، وأنت المستخدم رقم 1.', style: TextStyle(color: context.ajil.textMuted)),
           const SizedBox(height: 16),
-          TextField(
-            controller: _phone,
-            enabled: !_codeSent,
-            keyboardType: TextInputType.phone,
-            textDirection: TextDirection.ltr,
-            decoration: const InputDecoration(labelText: 'رقم جوالك'),
-          ),
-          const SizedBox(height: 12),
-          if (!_codeSent)
-            FilledButton(onPressed: _busy ? null : _sendCode, child: const Text('إرسال رمز التحقق'))
-          else ...[
-            TextField(
-              controller: _code,
-              keyboardType: TextInputType.number,
-              maxLength: 6,
-              decoration: const InputDecoration(labelText: 'رمز التحقق (6 أرقام)'),
-            ),
+          PhoneVerifyBox(phone: _phone, purpose: 'register', label: 'رقم جوالك', onChanged: (p) => setState(() => _proof = p)),
+          const SizedBox(height: 16),
+          if (_proof != null) ...[
             TextField(controller: _store, decoration: const InputDecoration(labelText: 'اسم البقالة')),
             const SizedBox(height: 12),
             TextField(controller: _owner, decoration: const InputDecoration(labelText: 'اسمك')),
@@ -98,7 +76,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             ),
             const SizedBox(height: 20),
             FilledButton(onPressed: _busy ? null : _create, child: const Text('إنشاء البقالة — تجربة 30 يوماً مجاناً')),
-            TextButton(onPressed: _busy ? null : _sendCode, child: const Text('إعادة إرسال الرمز')),
           ],
         ]),
       );

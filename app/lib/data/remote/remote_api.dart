@@ -81,6 +81,38 @@ abstract class RemoteApi {
   Future<List<Map<String, dynamic>>> recentNotices(String branchId, DateTime since);
 }
 
+/// إثبات ملكية رقم البقالة: التحقق العكسي عبر واتساب (الأساس، DECISIONS §7) أو رمز SMS (احتياط)
+class PhoneProof {
+  final String? waRequest;
+  final String? waSecret;
+  final String? otp;
+  const PhoneProof.whatsapp(String request, String secret)
+      : waRequest = request,
+        waSecret = secret,
+        otp = null;
+  const PhoneProof.otp(String code)
+      : waRequest = null,
+        waSecret = null,
+        otp = code;
+
+  bool get isWhatsapp => waRequest != null;
+
+  /// الحقول في جسم الطلب — [otpField] اسم حقل الرمز في تلك الدالة
+  Map<String, dynamic> toBody({String otpField = 'code'}) =>
+      isWhatsapp ? {'wa_request': waRequest, 'wa_secret': waSecret} : {otpField: otp};
+}
+
+/// طلب تحقق عبر واتساب: الرسالة الجاهزة ورقم المنصة، والسر الذي يثبت أن هذا الجوال هو الطالب
+class WaRequest {
+  final String id;
+  final String secret;
+  final String text;
+  final String number;
+  final String link;
+  final DateTime expiresAt;
+  const WaRequest(this.id, this.secret, this.text, this.number, this.link, this.expiresAt);
+}
+
 /// التنفيذ الحقيقي على Supabase
 class SupabaseRemoteApi implements RemoteApi {
   SupabaseRemoteApi(this.client, this.identity);
@@ -173,9 +205,19 @@ class SupabaseRemoteApi implements RemoteApi {
   Future<String?> sendOtp(String phone, String purpose) async =>
       (await _fn('send-otp', {'phone': phone, 'purpose': purpose}))['dev_code'] as String?;
 
+  /// التحقق العكسي عبر واتساب: يرجع الرسالة الجاهزة ورابط wa.me (DECISIONS §7)
+  Future<WaRequest> waStart(String phone, String purpose) async {
+    final r = await _fn('wa-verify-start', {'phone': phone, 'purpose': purpose});
+    return WaRequest(r['request_id'], r['secret'], r['text'], r['wa_number'], r['wa_link'], DateTime.parse(r['expires_at']));
+  }
+
+  /// pending | verified | consumed | expired
+  Future<String> waStatus(String id, String secret) async =>
+      (await _fn('wa-verify-status', {'request_id': id, 'secret': secret}))['status'] as String;
+
   Future<void> registerStore({
     required String phone,
-    required String code,
+    required PhoneProof proof,
     required String storeName,
     required String ownerName,
     required String password,
@@ -183,7 +225,7 @@ class SupabaseRemoteApi implements RemoteApi {
   }) async {
     final r = await _fn('register-store', {
       'phone': phone,
-      'code': code,
+      ...proof.toBody(),
       'store_name': storeName,
       'owner_name': ownerName,
       'password': password,
@@ -194,8 +236,8 @@ class SupabaseRemoteApi implements RemoteApi {
     if (refresh != null) await client.auth.setSession(refresh);
   }
 
-  Future<void> resetOwnerPassword(String phone, String code, String newPassword) =>
-      _fn('reset-password', {'mode': 'owner', 'phone': phone, 'code': code, 'new_password': newPassword});
+  Future<void> resetOwnerPassword(String phone, PhoneProof proof, String newPassword) =>
+      _fn('reset-password', {'mode': 'owner', 'phone': phone, ...proof.toBody(), 'new_password': newPassword});
 
   Future<void> changeMyPassword(String newPassword) async {
     await _fn('reset-password', {'mode': 'self', 'new_password': newPassword}, auth: true);
@@ -246,13 +288,13 @@ class SupabaseRemoteApi implements RemoteApi {
   Future<Map<String, dynamic>> activateLocal({
     required Map<String, dynamic> store,
     required String phone,
-    required String otp,
+    required PhoneProof proof,
     required String password,
     required String code,
   }) =>
       _signedFn('local-activate', store['device_id'] as String, {
         'phone': phone,
-        'otp': otp,
+        ...proof.toBody(otpField: 'otp'),
         'password': password,
         'code': code,
         'public_key': identity.publicKeySpkiB64,

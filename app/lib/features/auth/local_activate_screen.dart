@@ -4,11 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' as intl;
 
 import '../../core/theme.dart';
+import '../../data/remote/remote_api.dart' show PhoneProof;
 import '../../state/providers.dart';
 import '../../widgets/common.dart';
+import '../../widgets/phone_verify.dart';
 
 /// شراء الباقة المحلية «آجِل جوال» (docs/DECISIONS.md §4): يحتاج إنترنت مرة واحدة.
-/// رقم البقالة (رمز تحقق) + كود الوكيل + كلمة مرور البقالة ← ترخيص موقّع يعمل بعدها بلا نت.
+/// رقم البقالة (تحقق عبر واتساب، أو SMS) + كود الوكيل + كلمة مرور البقالة ← ترخيص موقّع يعمل بعدها بلا نت.
 /// لا أسعار ولا روابط دفع هنا (سياسة Google Play) — الشراء من الوكيل.
 class LocalActivateScreen extends ConsumerStatefulWidget {
   const LocalActivateScreen({super.key});
@@ -18,37 +20,21 @@ class LocalActivateScreen extends ConsumerStatefulWidget {
 
 class _LocalActivateScreenState extends ConsumerState<LocalActivateScreen> {
   late final _phone = TextEditingController(text: ref.read(sessionProvider).local?.storePhone ?? '');
-  final _otp = TextEditingController();
+  PhoneProof? _proof;
   final _code = TextEditingController();
   final _pw = TextEditingController();
   final _pw2 = TextEditingController();
   bool _busy = false;
-  bool _sent = false;
-
-  Future<void> _send() async {
-    setState(() => _busy = true);
-    try {
-      final dev = await ref.read(sessionProvider).sendActivationOtp(_phone.text);
-      setState(() => _sent = true);
-      if (dev != null) _otp.text = dev; // بيئة التطوير فقط
-      if (mounted) showOk(context, 'أُرسل رمز التحقق إلى ${_phone.text}');
-    } catch (e) {
-      if (mounted) showError(context, e);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
 
   Future<void> _activate() async {
-    if (_code.text.trim().isEmpty || _otp.text.trim().isEmpty) {
-      return showError(context, 'x: اكتب رمز التحقق وكود الوكيل');
-    }
+    if (_proof == null) return showError(context, 'x: تحقق من رقم البقالة أولاً');
+    if (_code.text.trim().isEmpty) return showError(context, 'x: اكتب كود التفعيل من الوكيل');
     if (_pw.text.length < 8) return showError(context, 'x: كلمة المرور 8 أحرف على الأقل');
     if (_pw.text != _pw2.text) return showError(context, 'x: كلمتا المرور غير متطابقتين');
     setState(() => _busy = true);
     final s = ref.read(sessionProvider);
     try {
-      await s.activateLocal(phone: _phone.text, otp: _otp.text, password: _pw.text, code: _code.text);
+      await s.activateLocal(phone: _phone.text, proof: _proof!, password: _pw.text, code: _code.text);
       if (!mounted) return;
       final exp = s.license!.expiresAt.toLocal();
       showOk(context, 'تم التفعيل — اشتراكك حتى ${intl.DateFormat('d MMMM y', 'ar').format(exp)}');
@@ -71,26 +57,8 @@ class _LocalActivateScreenState extends ConsumerState<LocalActivateScreen> {
             text: 'يحتاج إنترنت مرة واحدة الآن، ثم يعمل بدونه. دفترك يبقى على هذا الجوال ولا يُرفع.',
           ),
           const SizedBox(height: 18),
-          TextField(
-            controller: _phone,
-            enabled: !_sent,
-            keyboardType: TextInputType.phone,
-            textDirection: TextDirection.ltr,
-            decoration: const InputDecoration(labelText: 'رقم جوال البقالة'),
-          ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: LinkText(_sent ? 'إعادة إرسال الرمز' : 'أرسل رمز التحقق', onTap: _busy ? null : _send),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _otp,
-            keyboardType: TextInputType.number,
-            textDirection: TextDirection.ltr,
-            decoration: const InputDecoration(labelText: 'رمز التحقق'),
-          ),
-          const SizedBox(height: 12),
+          PhoneVerifyBox(phone: _phone, purpose: 'register', onChanged: (p) => setState(() => _proof = p)),
+          const SizedBox(height: 16),
           TextField(
             controller: _code,
             textDirection: TextDirection.ltr,

@@ -1,9 +1,10 @@
 // تسجيل بقالة جديدة بعد التحقق من رقم المالك
-// POST { phone, code, store_name, owner_name, password, device_key?, currency? }
+// POST { phone, code | (wa_request + wa_secret), store_name, owner_name, password, device_key?, currency? }
 // ← { session } جلسة دخول للمالك (المستخدم 1، الفرع الرئيسي)
 import { dbError, env, handler, json, serviceClient } from "../_shared/http.ts";
 import { AppError, derivedEmail, normalizePhone, validatePassword } from "../_shared/identity.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { verifyOwnerPhone } from "../_shared/phone_proof.ts";
 
 Deno.serve(handler(async (req) => {
   const b = await req.json();
@@ -17,11 +18,8 @@ Deno.serve(handler(async (req) => {
   const svc = serviceClient();
   const db = svc.schema("app");
 
-  const { data: ok, error: otpErr } = await db.rpc("otp_verify", {
-    p_phone: phone, p_purpose: "register", p_code: String(b.code ?? ""),
-  });
-  if (otpErr) dbError(otpErr);
-  if (!ok) throw new AppError("otp_wrong", "الرمز غير صحيح");
+  // واتساب العكسي (wa_request + wa_secret)، أو رمز OTP احتياطاً
+  await verifyOwnerPhone(db, phone, "register", b);
 
   const email = derivedEmail(phone, 1);
   const { data: created, error: authErr } = await svc.auth.admin.createUser({

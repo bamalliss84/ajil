@@ -63,7 +63,7 @@ cd app && flutter pub get && flutter test && flutter run
 
 ## الحالة الحالية
 - ✅ المرحلة 0: التحليل والتصميم (8 شاشات)
-- ✅ المرحلة 1: قاعدة البيانات — 18 migrations و **311 اختباراً ناجحاً** (`supabase/tests/`، تُشغَّل داخل حاوية `supabase_db_ajil` لأن psql غير مثبت على Windows)، pg_cron مفعّل ومجدول
+- ✅ المرحلة 1: قاعدة البيانات — 19 migrations و **341 اختباراً ناجحاً** (`supabase/tests/`، تُشغَّل داخل حاوية `supabase_db_ajil` لأن psql غير مثبت على Windows)، pg_cron مفعّل ومجدول
 - ✅ تقوية العزل (migration 12 + `isolation_test.sql`): الوعد يتحقق من الزبون، `created_by` من التوكن، الموظف الموقوف يفقد الوصول فوراً، EXECUTE مسحوبة من public/anon (كل دالة جديدة في `app` تحتاج `revoke execute … from public, anon`)، `current_subscription` لبقالتي فقط، OTP والأكواد بـ `gen_random_bytes`
 - ✅ المرحلة 2.1: Edge Functions — send-otp, register-store, add-employee, reset-password, sync-push — مجرّبة محلياً بـ curl + 6 اختبارات للمنطق المشترك
 - ✅ المرحلة 2.2: `packages/ajil_core` — 49 اختباراً ناجحاً
@@ -83,6 +83,7 @@ cd app && flutter pub get && flutter test && flutter run
 - ✅ **الباقات الجديدة** (migration 17 + `plans_test.sql`): trial · local «آجِل جوال» · cloud · business · enterprise بحدود فروع/مستخدمين/أجهزة (`app.plan_limits`)، والزبائن بلا حد (حُذف `plan_customer_limit`). الأسعار في `app.plan_prices` لمدير المنصة فقط — **لا أسعار في التطبيق**. الاشتراك الساري = آخر تفعيل بدأ، والترقية من المحلية تبدأ فوراً مع `app.upgrade_credit`. التطبيق يقرأ `app.my_plan()`
 - ✅ **بقالة بدون إنترنت + تجربة 30 يوماً** (التطبيق فقط): `/start` ← `SessionController.createLocalStore` (معرّفات UUID من الجوال في `LocalStoreProfile`، الخزنة الآمنة) ← PIN. التجربة `LocalTrial` في القاعدة المشفّرة ولا تمددها إعادة التاريخ، وبعدها «قراءة فقط». `WorkSession.local` ← لا خادم ولا مزامنة، والحركات `synced` بلا server_seq (تُعاد pending عند الترقية). `flutter test` 27، ajil_core 53. لم تُجرَّب على جوال
 - ✅ **ترخيص الباقة المحلية الموقّع** (migration 18 + `license_test.sql`، **311 اختبار SQL**): الشراء بالنت مرة واحدة عبر `local-activate` (OTP + كود الوكيل + كلمة مرور البقالة) يسجّل البقالة **بمعرّفات الجوال** ويرجع ترخيصاً ECDSA (البقالة، الجهاز، بصمة مفتاحه، الباقة، الانتهاء). التطبيق يتحقق منه بلا نت (`LicenseVerifier` + `License` في ajil_core) ويحدّثه أو يجدده بكود عبر `license` (طلب موقّع من الجهاز). المفتاح الخاص `AJIL_LICENSE_PRIVATE_KEY` في `supabase/functions/.env` والعام `--dart-define=LICENSE_PUBLIC_KEY` (السكربتات تمرره). ajil_core 57، `flutter test` 27
+- ✅ **التحقق العكسي عبر واتساب** (migration 19 + `whatsapp_verify_test.sql`، **341 اختبار SQL**): `wa-verify-start` (رمز + سرّ للجوال الطالب + رابط wa.me لرقم المنصة `WA_PLATFORM_NUMBER`) ← العميل يضغط «إرسال» ← `wa-webhook` (توقيع Meta `WA_APP_SECRET`) يطابق رقم المُرسِل والرمز ← `wa-verify-status`. الإثبات `{wa_request, wa_secret}` بدل OTP في `register-store` و`reset-password` و`local-activate` (`_shared/phone_proof.ts`)، والـ OTP احتياط. التطبيق: `PhoneVerifyBox`. محلياً: `scripts/wa-simulate.ps1 -From <الرقم>`. `flutter test` 29
 - ⏭️ التفاصيل والخطوات: `docs/NEXT_TASKS.md`
 
 حدّث هذا القسم و `docs/NEXT_TASKS.md` في نهاية كل جلسة عمل.

@@ -443,3 +443,12 @@ verify_jwt = false               # البقالة المحلية بلا جلسة
 
 [functions.license]
 verify_jwt = false               # نفسه: تحديث الترخيص وتجديده بطلب موقّع من الجهاز
+
+[functions.wa-verify-start]
+verify_jwt = false               # التحقق العكسي عبر واتساب: قبل وجود حساب
+
+[functions.wa-verify-status]
+verify_jwt = false
+
+[functions.wa-webhook]
+verify_jwt = false               # Meta لا ترسل JWT — الحماية بتوقيع X-Hub-Signature-256

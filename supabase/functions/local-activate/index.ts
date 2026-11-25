@@ -1,6 +1,6 @@
 // شراء الباقة المحلية: تسجيل البقالة التي أُنشئت على الجوال بدون نت (docs/DECISIONS.md §4)
 // طلب موقّع بمفتاح الجهاز الجديد (يثبت امتلاكه) — الرؤوس مثل sync-push، والمسار "local-activate"
-// الجسم: { phone, otp, password, code, public_key, device_key,
+// الجسم: { phone, (wa_request + wa_secret) | otp, password, code, public_key, device_key,
 //          store: { store_id, branch_id, owner_id, device_id, name, owner_name, currency } }
 // ← { license } ترخيص موقّع يتحقق منه التطبيق بلا نت
 // كلمة المرور = كلمة مرور البقالة (شرط النقل لاحقاً، §9ب). الخادم لا يحفظ الزبائن ولا الحركات.
@@ -8,6 +8,7 @@ import { dbError, env, handler, json, serviceClient } from "../_shared/http.ts";
 import { AppError, derivedEmail, normalizePhone, validatePassword } from "../_shared/identity.ts";
 import { importLicenseKey, type LicenseInfo, licensePayload, signLicense } from "../_shared/license.ts";
 import { readSignedRequest } from "../_shared/device_request.ts";
+import { verifyOwnerPhone } from "../_shared/phone_proof.ts";
 
 Deno.serve(handler(async (req) => {
   const r = await readSignedRequest(req, "local-activate");
@@ -23,12 +24,8 @@ Deno.serve(handler(async (req) => {
   const svc = serviceClient();
   const db = svc.schema("app");
 
-  // التحقق من الرقم: رمز OTP الحالي — يُستبدل بالتحقق العكسي عبر واتساب (§7)
-  const { data: ok, error: otpErr } = await db.rpc("otp_verify", {
-    p_phone: phone, p_purpose: "register", p_code: String(b.otp ?? ""),
-  });
-  if (otpErr) dbError(otpErr);
-  if (!ok) throw new AppError("otp_wrong", "رمز التحقق غير صحيح");
+  // التحقق من الرقم: واتساب العكسي (wa_request + wa_secret)، أو رمز OTP احتياطاً
+  await verifyOwnerPhone(db, phone, "register", b, "otp");
 
   const { data: created, error: authErr } = await svc.auth.admin.createUser({
     email: derivedEmail(phone, 1), password: b.password, email_confirm: true,

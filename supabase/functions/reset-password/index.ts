@@ -1,9 +1,10 @@
 // إعادة تعيين كلمة المرور
 //  1) المالك لموظف:   POST { mode: "employee", user_id } (بتوكن المالك) ← { temp_password }
-//  2) المالك لنفسه:   POST { mode: "owner", phone, code, new_password } (برمز OTP)
+//  2) المالك لنفسه:   POST { mode: "owner", phone, code | (wa_request + wa_secret), new_password }
 //  3) تغيير كلمة المؤقتة: POST { mode: "self", new_password } (بتوكن المستخدم)
 import { claimsOf, dbError, handler, json, serviceClient, userClient } from "../_shared/http.ts";
 import { AppError, normalizePhone, validatePassword } from "../_shared/identity.ts";
+import { verifyOwnerPhone } from "../_shared/phone_proof.ts";
 
 function tempPassword(): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
@@ -33,9 +34,7 @@ Deno.serve(handler(async (req) => {
     const phone = normalizePhone(String(b.phone ?? ""));
     validatePassword(b.new_password);
     const db = svc.schema("app");
-    const { data: ok, error } = await db.rpc("otp_verify", { p_phone: phone, p_purpose: "reset_owner", p_code: String(b.code ?? "") });
-    if (error) dbError(error);
-    if (!ok) throw new AppError("otp_wrong", "الرمز غير صحيح");
+    await verifyOwnerPhone(db, phone, "reset_owner", b); // واتساب العكسي أو OTP
     const { data: owner, error: oErr } = await db.from("app_users")
       .select("auth_user_id, stores!inner(owner_phone)").eq("role", "owner").eq("stores.owner_phone", phone).single();
     if (oErr || !owner) throw new AppError("phone_unknown", "لا توجد بقالة بهذا الرقم");

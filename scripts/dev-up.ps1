@@ -36,6 +36,18 @@ if (-not (Get-LicensePublicKey)) {
   Write-Host 'وُلّد مفتاح توقيع التراخيص في supabase\functions\.env — أعد بناء التطبيق ليأخذ المفتاح العام' -ForegroundColor Green
 }
 
+# أسرار التحقق عبر واتساب (تطوير): تُولَّد مرة واحدة إن كانت فارغة
+foreach ($k in 'WA_APP_SECRET', 'WA_VERIFY_TOKEN') {
+  $line = Get-Content $envFile | Where-Object { $_ -match "^$k=" } | Select-Object -First 1
+  if (-not $line -or -not ($line -split '=', 2)[1].Trim()) {
+    $b = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+    $v = [Convert]::ToBase64String($b) -replace '[+/=]', ''
+    $lines = @(Get-Content $envFile | Where-Object { $_ -notmatch "^$k=" }) + "$k=$v"
+    if (-not ($lines -match '^WA_PLATFORM_NUMBER=')) { $lines += 'WA_PLATFORM_NUMBER=967700000000' }
+    $lines | Set-Content -Encoding ascii $envFile
+  }
+}
+
 # بصمة السر في القاعدة (تُمسح مع كل db reset، فنعيد ضبطها دائماً)
 $sql = "update app.platform_config set value = encode(sha256(convert_to('$secret','UTF8')),'hex') where key='gateway_secret_sha256';"
 docker exec $DbContainer psql -U postgres -d postgres -q -c $sql | Out-Null
