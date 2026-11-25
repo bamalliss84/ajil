@@ -25,6 +25,17 @@ if (-not (Test-Path $envFile)) {
 }
 $secret = ((Get-Content $envFile | Where-Object { $_ -match '^AJIL_GATEWAY_SECRET=' }) -split '=', 2)[1].Trim()
 
+# مفتاح توقيع التراخيص (تطوير): يولَّد مرة واحدة بـ Node ويبقى في .env
+if (-not (Get-LicensePublicKey)) {
+  $pair = node -e "const c=require('crypto');const k=c.generateKeyPairSync('ec',{namedCurve:'prime256v1'});console.log(k.privateKey.export({type:'pkcs8',format:'der'}).toString('base64')+' '+k.publicKey.export({type:'spki',format:'der'}).toString('base64'))"
+  if ($LASTEXITCODE -ne 0 -or -not $pair) { throw 'تعذّر توليد مفتاح الترخيص (Node مطلوب)' }
+  $priv, $pub = $pair.Trim() -split ' '
+  $lines = @(Get-Content $envFile | Where-Object { $_ -notmatch '^AJIL_LICENSE_(PRIVATE|PUBLIC)_KEY=' })
+  $lines += "AJIL_LICENSE_PRIVATE_KEY=$priv", "AJIL_LICENSE_PUBLIC_KEY=$pub"
+  $lines | Set-Content -Encoding ascii $envFile
+  Write-Host 'وُلّد مفتاح توقيع التراخيص في supabase\functions\.env — أعد بناء التطبيق ليأخذ المفتاح العام' -ForegroundColor Green
+}
+
 # بصمة السر في القاعدة (تُمسح مع كل db reset، فنعيد ضبطها دائماً)
 $sql = "update app.platform_config set value = encode(sha256(convert_to('$secret','UTF8')),'hex') where key='gateway_secret_sha256';"
 docker exec $DbContainer psql -U postgres -d postgres -q -c $sql | Out-Null

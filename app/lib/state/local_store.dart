@@ -53,6 +53,30 @@ class LocalStoreProfile {
         local: true,
       );
 
+  LocalStoreProfile withPhone(String phone) => LocalStoreProfile(
+        storeId: storeId,
+        branchId: branchId,
+        ownerId: ownerId,
+        deviceId: deviceId,
+        storeName: storeName,
+        storePhone: phone,
+        ownerName: ownerName,
+        currency: currency,
+        createdAt: createdAt,
+        googleEmail: googleEmail,
+      );
+
+  /// ما يُرسل للخادم عند الشراء (local-activate)
+  Map<String, dynamic> toClaim() => {
+        'store_id': storeId,
+        'branch_id': branchId,
+        'owner_id': ownerId,
+        'device_id': deviceId,
+        'name': storeName,
+        'owner_name': ownerName,
+        'currency': currency,
+      };
+
   LocalStoreProfile withEmail(String? email) => LocalStoreProfile(
         storeId: storeId,
         branchId: branchId,

@@ -210,6 +210,60 @@ class SupabaseRemoteApi implements RemoteApi {
     return (userNo: r['user_no'] as int, tempPassword: r['temp_password'] as String);
   }
 
+  // ---------------- ترخيص الباقة المحلية: طلبات موقّعة بمفتاح الجهاز، بلا جلسة ----------------
+  Future<Map<String, dynamic>> _signedFn(String path, String deviceId, Map<String, dynamic> payload) async {
+    final body = jsonEncode(payload);
+    final ts = DateTime.now().millisecondsSinceEpoch.toString();
+    final nonce = DeviceIdentity.nonce();
+    final sig = await identity.sign(canonicalString(
+        method: 'POST', path: path, deviceId: deviceId, timestamp: ts, nonce: nonce, body: body));
+    final http.Response res;
+    try {
+      res = await http
+          .post(
+            Uri.parse('${AppConfig.supabaseUrl}/functions/v1/$path'),
+            headers: {
+              'content-type': 'application/json',
+              'apikey': AppConfig.supabaseAnonKey,
+              'authorization': 'Bearer ${AppConfig.supabaseAnonKey}',
+              'x-ajil-device': deviceId,
+              'x-ajil-ts': ts,
+              'x-ajil-nonce': nonce,
+              'x-ajil-sig': sig,
+            },
+            body: body,
+          )
+          .timeout(const Duration(seconds: 25));
+    } catch (e) {
+      throw AjilError.parse(e);
+    }
+    final data = res.body.isEmpty ? <String, dynamic>{} : jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+    if (res.statusCode >= 400) throw AjilError.parse(data);
+    return data;
+  }
+
+  /// شراء الباقة المحلية: تسجيل البقالة بمعرّفات الجوال ← {license, phone}
+  Future<Map<String, dynamic>> activateLocal({
+    required Map<String, dynamic> store,
+    required String phone,
+    required String otp,
+    required String password,
+    required String code,
+  }) =>
+      _signedFn('local-activate', store['device_id'] as String, {
+        'phone': phone,
+        'otp': otp,
+        'password': password,
+        'code': code,
+        'public_key': identity.publicKeySpkiB64,
+        'device_key': identity.deviceKey,
+        'store': store,
+      });
+
+  /// تحديث الترخيص أو تجديده بكود ← {license} | {revoked: true} | {cloud: true}
+  Future<Map<String, dynamic>> licenseRefresh(String deviceId, {String? code}) =>
+      _signedFn('license', deviceId, {if (code != null && code.trim().isNotEmpty) 'code': code.trim()});
+
   // ---------------- المزامنة ----------------
   @override
   Future<PushResponse> pushTransactions(String deviceId, List<Map<String, dynamic>> rows) async {

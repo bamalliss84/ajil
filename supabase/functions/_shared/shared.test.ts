@@ -1,6 +1,7 @@
 // اختبارات المنطق المشترك — تعمل في Deno (deno test) وفي Node عبر tsc
 import { canonicalString, checkTimestamp, derToRaw, sha256Hex, verifySignature } from "./signature.ts";
 import { derivedEmail, normalizePhone, parseDbError } from "./identity.ts";
+import { b64url, licensePayload, signLicense, verifyLicense } from "./license.ts";
 
 type T = { name: string; fn: () => void | Promise<void> };
 export const tests: T[] = [];
@@ -65,4 +66,21 @@ test("ساعة الجوال: فرق أكثر من 5 دقائق يُرفض", () =
   checkTimestamp(String(now - 60_000), now);
   throws(() => checkTimestamp(String(now - 6 * 60_000), now), "timestamp_skew");
   throws(() => checkTimestamp("abc", now), "timestamp_skew");
+});
+
+test("الترخيص الموقّع يُقبل، وتعديل الانتهاء أو حذف التوقيع يُرفض", async () => {
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]) as CryptoKeyPair;
+  const spki = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey))));
+  const p = await licensePayload({
+    store_id: "s1", device_id: "d1", device_key: "k1", public_key: "PUB", revoked: false,
+    plan_code: "local", is_cloud: false, expires_at: "2027-11-25T00:00:00Z",
+  }, new Date("2026-11-25T00:00:00Z"));
+  eq(p.dpk, await sha256Hex("PUB"), "dpk");
+  eq(p.exp, "2027-11-25T00:00:00.000Z", "exp");
+  const token = await signLicense(pair.privateKey, p);
+  eq((await verifyLicense(spki, token))?.store, "s1", "verify");
+  const [head, sig] = token.split(".");
+  const forged = b64url(new TextEncoder().encode(JSON.stringify({ ...p, exp: "2099-01-01T00:00:00.000Z" })));
+  eq(await verifyLicense(spki, `${forged}.${sig}`), null, "forged exp");
+  eq(await verifyLicense(spki, head), null, "no signature");
 });

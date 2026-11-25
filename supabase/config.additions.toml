@@ -23,3 +23,9 @@ verify_jwt = false
 
 [functions.reset-password]
 verify_jwt = false               # وضع owner بدون جلسة؛ الوضعان الآخران يتحققان داخلياً
+
+[functions.local-activate]
+verify_jwt = false               # البقالة المحلية بلا جلسة: الطلب موقّع بمفتاح الجهاز
+
+[functions.license]
+verify_jwt = false               # نفسه: تحديث الترخيص وتجديده بطلب موقّع من الجهاز

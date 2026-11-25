@@ -75,22 +75,45 @@ class StatusBanner extends ConsumerWidget {
       );
     }
     if (s.isLocal) {
-      // البقالة المحلية: التجربة، ثم «دفترك غير محمي» حتى يُربط Google Drive (DECISIONS §3، §5)
-      final days = s.trialDaysLeft ?? 0;
+      // البقالة المحلية: التجربة أو الترخيص، ثم «دفترك غير محمي» حتى يُربط Google Drive (DECISIONS §3، §4، §5)
+      final days = s.localDaysLeft ?? 0;
+      final licensed = s.license != null;
+      final owner = s.session?.isOwner == true;
       return Column(children: [
-        if (s.subscriptionExpired)
+        if (s.licenseRevoked)
           _Banner(
-            icon: Icons.lock_clock_outlined,
-            text: 'انتهت التجربة المجانية — البيانات للقراءة فقط. للاشتراك تواصل مع الوكيل',
+            icon: Icons.phonelink_erase_rounded,
+            text: 'هذا الجوال موقوف (نُقل الاشتراك أو أُوقفت البقالة) — البيانات للقراءة فقط',
             bg: context.ajil.debtBg,
             fg: context.ajil.debtText,
           )
-        else if (days <= 7)
+        else if (s.subscriptionExpired)
+          _Banner(
+            icon: Icons.lock_clock_outlined,
+            text: licensed
+                ? 'انتهى الاشتراك — البيانات للقراءة فقط. جدّد بكود من الوكيل'
+                : 'انتهت التجربة المجانية — البيانات للقراءة فقط. اشترِ كود التفعيل من الوكيل',
+            bg: context.ajil.debtBg,
+            fg: context.ajil.debtText,
+            action: owner ? (licensed ? ('تجديد', () => context.push('/settings')) : ('تفعيل', () => context.push('/activate'))) : null,
+          )
+        else if (s.licenseInGrace)
           _Banner(
             icon: Icons.hourglass_bottom_rounded,
-            text: days == 1 ? 'آخر يوم في التجربة المجانية' : 'بقي $days أيام من التجربة المجانية',
+            text: 'انتهى الاشتراك — جدّد قبل ${s.license!.readOnlyAt.difference(DateTime.now()).inDays + 1} أيام وإلا صار للقراءة فقط',
             bg: context.ajil.pendingBg,
             fg: context.ajil.pendingText,
+            action: owner ? ('تجديد', () => context.push('/settings')) : null,
+          )
+        else if (days <= (licensed ? 14 : 7))
+          _Banner(
+            icon: Icons.hourglass_bottom_rounded,
+            text: licensed
+                ? 'بقي $days يوماً على انتهاء الاشتراك'
+                : (days == 1 ? 'آخر يوم في التجربة المجانية' : 'بقي $days أيام من التجربة المجانية'),
+            bg: context.ajil.pendingBg,
+            fg: context.ajil.pendingText,
+            action: owner ? (licensed ? ('تجديد', () => context.push('/settings')) : ('تفعيل', () => context.push('/activate'))) : null,
           ),
         _Banner(
           icon: Icons.shield_outlined,

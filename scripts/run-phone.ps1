@@ -40,7 +40,7 @@ if (-not $StatementUrl) {
   & (Get-Adb) -s $Device reverse tcp:8092 tcp:8092 | Out-Null
   $StatementUrl = 'http://127.0.0.1:8092/statement/'
 }
-$defines = @("--dart-define=SUPABASE_URL=$url", "--dart-define=SUPABASE_ANON_KEY=$anon", "--dart-define=STATEMENT_BASE_URL=$StatementUrl")
+$defines = @("--dart-define=SUPABASE_URL=$url", "--dart-define=SUPABASE_ANON_KEY=$anon", "--dart-define=STATEMENT_BASE_URL=$StatementUrl", "--dart-define=LICENSE_PUBLIC_KEY=$(Get-LicensePublicKey)")
 Set-Location (Join-Path $Root 'app')
 Write-Host "الجهاز: $Device   الخادم: $url" -ForegroundColor Cyan
 

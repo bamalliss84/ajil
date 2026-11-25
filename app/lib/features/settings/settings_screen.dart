@@ -50,15 +50,26 @@ class SettingsScreen extends ConsumerWidget {
                 if (exp != null)
                   Text(
                       s.isLocal && !s.subscriptionExpired
-                          ? 'بقي ${s.trialDaysLeft} يوماً · تنتهي ${intl.DateFormat('d MMMM y', 'ar').format(exp)}'
+                          ? 'بقي ${s.localDaysLeft} يوماً · تنتهي ${intl.DateFormat('d MMMM y', 'ar').format(exp)}'
                           : '${s.subscriptionExpired ? 'انتهت' : 'تنتهي'}: ${intl.DateFormat('d MMMM y', 'ar').format(exp)}',
                       style: TextStyle(fontSize: 13, color: s.subscriptionExpired ? context.ajil.debt : context.ajil.textMuted)),
                 if (s.isLocal)
-                  Text('بدون إنترنت — للاشتراك تواصل مع الوكيل', style: TextStyle(fontSize: 12.5, color: context.ajil.textMuted)),
+                  Text(
+                      s.licenseRevoked
+                          ? 'هذا الجوال موقوف — للقراءة فقط'
+                          : s.license != null
+                              ? 'على هذا الجوال فقط · التجديد بكود من الوكيل'
+                              : 'بدون إنترنت — للاشتراك اشترِ كوداً من الوكيل',
+                      style: TextStyle(fontSize: 12.5, color: context.ajil.textMuted)),
               ]),
             ),
             if (w.isOwner && !w.local)
               LinkText('تفعيل بكود', onTap: () => _redeem(context, ref), size: 14, weight: FontWeight.w500),
+            // المحلية: الشراء الأول بشاشة التفعيل (رقم + كلمة مرور)، والتجديد بكود فقط
+            if (w.local && s.license == null)
+              LinkText('تفعيل', onTap: () => context.push('/activate'), size: 14, weight: FontWeight.w500),
+            if (w.local && s.license != null && !s.licenseRevoked)
+              LinkText('تجديد بكود', onTap: () => _redeem(context, ref), size: 14, weight: FontWeight.w500),
           ]),
         ),
         if (!w.local) const _PlanUsage(),
@@ -199,6 +210,13 @@ class SettingsScreen extends ConsumerWidget {
     if (code == null || code.trim().isEmpty) return;
     final s = ref.read(sessionProvider);
     try {
+      if (s.isLocal) {
+        await s.refreshLicense(code: code); // طلب موقّع من الجهاز ← ترخيص جديد
+        if (context.mounted) {
+          showOk(context, 'تم التجديد — اشتراكك حتى ${intl.DateFormat('d MMMM y', 'ar').format(s.license!.expiresAt.toLocal())}');
+        }
+        return;
+      }
       await s.api.redeemCode(code);
       s.subscription = await s.api.currentSubscription(s.session!.storeId);
       s.kick();

@@ -8,6 +8,9 @@ class AppConfig {
   static const supportWhatsapp = String.fromEnvironment('SUPPORT_WHATSAPP', defaultValue: '');
   static const statementBaseUrl = String.fromEnvironment('STATEMENT_BASE_URL', defaultValue: '');
 
+  /// المفتاح العام لتوقيع تراخيص الباقة المحلية (SPKI base64) — scripts/run-phone.ps1 يأخذه من supabase/functions/.env
+  static const licensePublicKey = String.fromEnvironment('LICENSE_PUBLIC_KEY');
+
   /// القفل التلقائي
   static const idleLock = Duration(minutes: 5);
   static const backgroundLock = Duration(seconds: 30);

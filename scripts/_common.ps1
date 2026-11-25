@@ -44,3 +44,12 @@ function Set-AdbReverse {
   }
   return $true
 }
+
+# المفتاح العام لتوقيع التراخيص (من supabase/functions/.env) — يُمرَّر للتطبيق بـ --dart-define=LICENSE_PUBLIC_KEY
+function Get-LicensePublicKey {
+  $f = Join-Path $Root 'supabase\functions\.env'
+  if (-not (Test-Path $f)) { return '' }
+  $line = Get-Content $f | Where-Object { $_ -match '^AJIL_LICENSE_PUBLIC_KEY=' } | Select-Object -First 1
+  if (-not $line) { return '' }
+  return ($line -split '=', 2)[1].Trim()
+}

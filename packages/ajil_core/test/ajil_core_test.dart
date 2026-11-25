@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 
 import 'package:ajil_core/ajil_core.dart';
@@ -336,6 +337,49 @@ void main() {
           displayName: 'أ', isOwner: true, branch: Branch('b', 'B1', 'الرئيسي'), deviceId: 'd', deviceLetter: 'A',
           enabledCurrencies: ['YER'], defaultCurrency: 'YER', local: true);
       expect(WorkSession.fromJson(w.toJson()).local, isTrue);
+    });
+  });
+
+  group('ترخيص الباقة المحلية', () {
+    String b64(Object j) => base64Url.encode(utf8.encode(jsonEncode(j))).replaceAll('=', '');
+    final payload = {
+      'v': 1, 'store': 's1', 'device': 'd1', 'dkey': 'k1', 'dpk': License.pubHash('PUB'),
+      'plan': 'local', 'exp': '2027-11-25T00:00:00.000Z', 'iat': '2026-11-25T00:00:00.000Z',
+    };
+    final token = '${b64(payload)}.AAAA';
+
+    test('القراءة والربط بالبقالة والجهاز ومفتاحه', () {
+      final l = License.parse(token)!;
+      expect(l.plan, 'local');
+      expect(l.expiresAt, DateTime.utc(2027, 11, 25));
+      expect(l.boundTo(storeId: 's1', deviceId: 'd1', deviceKey: 'k1', publicKeySpkiB64: 'PUB'), isTrue);
+      expect(l.boundTo(storeId: 's1', deviceId: 'd1', deviceKey: 'k1', publicKeySpkiB64: 'OTHER'), isFalse);
+      expect(l.boundTo(storeId: 's2', deviceId: 'd1', deviceKey: 'k1', publicKeySpkiB64: 'PUB'), isFalse);
+      final parts = License.split(token)!;
+      expect(ascii.decode(parts.message), token.split('.').first);
+      expect(parts.signature, [0, 0, 0]);
+    });
+
+    test('ساري ثم مهلة 7 أيام ثم قراءة فقط', () {
+      final l = License.parse(token)!;
+      expect(l.stateAt(DateTime.utc(2027, 11, 24)), LicenseState.active);
+      expect(l.daysLeft(DateTime.utc(2027, 11, 24)), 1);
+      expect(l.stateAt(DateTime.utc(2027, 11, 25)), LicenseState.grace);
+      expect(l.stateAt(DateTime.utc(2027, 12, 1, 23)), LicenseState.grace);
+      expect(l.stateAt(DateTime.utc(2027, 12, 2)), LicenseState.expired);
+      expect(l.daysLeft(DateTime.utc(2027, 12, 2)), 0);
+    });
+
+    test('صيغة خاطئة أو إصدار مختلف', () {
+      expect(License.parse('abc'), isNull);
+      expect(License.split('abc.'), isNull);
+      expect(License.parse('${b64({...payload, 'v': 2})}.AAAA'), isNull);
+    });
+
+    test('التحديث من الخادم بعد أسبوع أو قرب الانتهاء', () {
+      final l = License.parse(token)!;
+      expect(l.shouldRefresh(DateTime.utc(2026, 11, 27)), isFalse);
+      expect(l.shouldRefresh(DateTime.utc(2026, 12, 3)), isTrue);
     });
   });
 }

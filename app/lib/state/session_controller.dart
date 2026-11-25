@@ -19,6 +19,7 @@ import '../data/sync_engine.dart';
 import '../security/app_lock.dart';
 import '../services/notifications.dart';
 import '../data/local/mappers.dart';
+import '../services/license_verifier.dart';
 import 'local_store.dart';
 import 'theme_controller.dart';
 
@@ -83,6 +84,10 @@ class SessionController extends ChangeNotifier {
   LocalStoreProfile? local;
   LocalTrial? trial;
   Timer? _clockTimer;
+
+  /// ترخيص الباقة المحلية بعد الشراء (null أثناء التجربة)، وإيقاف الجهاز من الخادم
+  License? license;
+  bool licenseRevoked = false;
 
   /// بقالة على هذا الجوال فقط: لا خادم ولا مزامنة
   bool get isLocal => session?.local == true;
@@ -185,7 +190,10 @@ class SessionController extends ChangeNotifier {
     // التجربة في القاعدة المشفّرة؛ تبدأ من وقت الإنشاء
     trial = LocalTrial.fromKv(await db!.kvGet('trial_started_at'), await db!.kvGet('clock_last_seen')) ??
         LocalTrial(p.createdAt, p.createdAt);
+    await _loadLicense(p);
     await _touchClock();
+    // التحقق من الخادم عند توفر النت (بصمت): التجديد، أو إيقاف الجهاز بعد النقل
+    if (license != null && license!.shouldRefresh(_now)) unawaited(refreshLicense(quiet: true));
     _clockTimer?.cancel();
     _clockTimer = Timer.periodic(const Duration(minutes: 5), (_) => _touchClock());
     lock.attach(p.ownerId);
@@ -202,12 +210,100 @@ class SessionController extends ChangeNotifier {
     for (final e in trial!.toKv().entries) {
       await d.kvSet(e.key, e.value);
     }
-    subscription = {
-      'plan_code': 'trial',
-      'expires_at': trial!.expiresAt.toUtc().toIso8601String(),
-      'plans': {'name_ar': 'تجربة مجانية'},
-    };
+    final l = license;
+    subscription = l != null
+        ? {'plan_code': l.plan, 'expires_at': l.expiresAt.toUtc().toIso8601String(), 'plans': {'name_ar': 'آجِل جوال'}}
+        : {
+            'plan_code': 'trial',
+            'expires_at': trial!.expiresAt.toUtc().toIso8601String(),
+            'plans': {'name_ar': 'تجربة مجانية'},
+          };
     if (wasExpired != subscriptionExpired) notifyListeners();
+  }
+
+  /// الوقت المعتمد في البقالة المحلية: لا يرجع للوراء (إرجاع التاريخ لا يمدد التجربة ولا الترخيص)
+  DateTime get _now => trial?.effectiveNow(DateTime.now()) ?? DateTime.now();
+
+  /// الترخيص المحفوظ في القاعدة المشفّرة: يُقبل فقط إن صح توقيعه وكان لهذه البقالة وهذا الجهاز ومفتاحه
+  Future<void> _loadLicense(LocalStoreProfile p) async {
+    final token = await db!.kvGet('license');
+    licenseRevoked = await db!.kvGet('license_revoked') == '1';
+    final l = token == null ? null : await LicenseVerifier.verify(token);
+    license = l != null && _boundHere(l, p) ? l : null;
+  }
+
+  bool _boundHere(License l, LocalStoreProfile p) => l.boundTo(
+        storeId: p.storeId,
+        deviceId: p.deviceId,
+        deviceKey: identity.deviceKey,
+        publicKeySpkiB64: identity.publicKeySpkiB64,
+      );
+
+  Future<void> _acceptLicense(String token) async {
+    final p = local!;
+    final l = await LicenseVerifier.verify(token);
+    if (l == null || !_boundHere(l, p)) {
+      throw const AjilError('license_invalid', 'الترخيص غير صالح لهذا الجوال — تواصل مع الدعم');
+    }
+    await db!.kvSet('license', token);
+    await db!.kvSet('license_revoked', '0');
+    license = l;
+    licenseRevoked = false;
+    // وقت الخادم موثوق: الساعة المعتمدة لا تقل عنه
+    trial = trial?.seen(l.issuedAt);
+    await _touchClock();
+    notifyListeners();
+  }
+
+  /// رمز التحقق لرقم البقالة قبل الشراء (يرجع الرمز في بيئة التطوير فقط)
+  Future<String?> sendActivationOtp(String phone) =>
+      api.sendOtp(Identity.normalizePhone(phone, countryCode: AppConfig.countryCode), 'register');
+
+  /// شراء الباقة المحلية (يحتاج إنترنت مرة واحدة): البقالة تُسجَّل على الخادم بنفس معرّفاتها،
+  /// وكلمة المرور = كلمة مرور البقالة (شرط النقل لاحقاً). الدفتر يبقى على الجوال.
+  Future<void> activateLocal({
+    required String phone,
+    required String otp,
+    required String password,
+    required String code,
+  }) async {
+    final p = local;
+    if (p == null) throw const AjilError('x', 'لا توجد بقالة على هذا الجوال');
+    if (license != null) throw const AjilError('x', 'البقالة مفعّلة — للتجديد استخدم «تجديد بكود»');
+    final r = await api.activateLocal(
+      store: p.toClaim(),
+      phone: Identity.normalizePhone(phone, countryCode: AppConfig.countryCode),
+      otp: otp.trim(),
+      password: password,
+      code: code.trim(),
+    );
+    final ph = r['phone'] as String?;
+    if (ph != null && ph != p.storePhone) {
+      local = p.withPhone(ph);
+      await local!.write(storage);
+      session = local!.toSession();
+    }
+    await _acceptLicense(r['license'] as String);
+  }
+
+  /// تحديث الترخيص من الخادم، أو تجديده بكود جديد من الوكيل
+  Future<void> refreshLicense({String? code, bool quiet = false}) async {
+    final p = local;
+    if (p == null || license == null) return;
+    try {
+      final r = await api.licenseRefresh(p.deviceId, code: code);
+      if (r['revoked'] == true) {
+        // الجهاز أُوقف (نُقل الاشتراك لجوال آخر، أو البقالة موقوفة): قراءة فقط، بلا حذف
+        await db!.kvSet('license_revoked', '1');
+        licenseRevoked = true;
+        notifyListeners();
+        if (code != null) throw const AjilError('device_revoked', 'هذا الجوال موقوف — البيانات للقراءة فقط');
+      } else if (r['license'] is String) {
+        await _acceptLicense(r['license'] as String);
+      }
+    } catch (e) {
+      if (!quiet) rethrow;
+    }
   }
 
   /// بريد Google للنسخ الاحتياطي (اختياري؛ الربط الفعلي بـ Drive عند أول اتصال)
@@ -478,19 +574,34 @@ class SessionController extends ChangeNotifier {
   /// الويب يعمل متصلاً فقط: الكتابة ممنوعة بدون اتصال
   bool get canWrite => (!kIsWeb || online) && !subscriptionExpired;
 
-  /// الأيام المتبقية من تجربة البقالة المحلية (null للسحابية)
-  int? get trialDaysLeft => isLocal ? trial?.daysLeft(DateTime.now()) : null;
+  /// الأيام المتبقية في البقالة المحلية: من الترخيص بعد الشراء، أو من التجربة (null للسحابية)
+  int? get localDaysLeft {
+    if (!isLocal) return null;
+    final l = license;
+    if (l != null) return l.daysLeft(_now);
+    return trial?.daysLeft(DateTime.now());
+  }
+
+  /// الترخيص انتهى وما زال في مهلة الأيام السبعة
+  bool get licenseInGrace => isLocal && license?.stateAt(_now) == LicenseState.grace;
 
   /// سبب منع الكتابة (بصيغة رسالة الخطأ) — يُعرض إن حاول المستخدم الحفظ
   String get writeBlockedError => subscriptionExpired
-      ? (isLocal
+      ? (isLocal && licenseRevoked
+          ? 'device_revoked: هذا الجوال موقوف — البيانات للقراءة فقط'
+          : isLocal && license == null
           ? 'trial_expired: انتهت التجربة المجانية — البيانات للقراءة فقط'
           : 'subscription_expired: الاشتراك منتهٍ — البيانات للقراءة فقط')
       : 'offline: لا يوجد اتصال — التسجيل من صفحة الويب يحتاج إنترنت';
 
   bool get subscriptionExpired {
     // البقالة المحلية: بعد التجربة مباشرة «قراءة فقط»، و«الآن» لا يرجع للوراء
-    if (isLocal) return trial?.isExpired(DateTime.now()) ?? false;
+    if (isLocal) {
+      if (licenseRevoked) return true;
+      final l = license;
+      if (l != null) return l.stateAt(_now) == LicenseState.expired;
+      return trial?.isExpired(DateTime.now()) ?? false;
+    }
     final exp = subscription?['expires_at'];
     if (exp == null) return false;
     return DateTime.parse(exp).add(const Duration(days: 7)).isBefore(DateTime.now());
