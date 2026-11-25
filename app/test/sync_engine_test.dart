@@ -377,4 +377,26 @@ void main() {
     expect((await b2.repo.watchTxs(c.id).first).single.amount, d('40'));
     expect((await b2.balancesOf(c.id))['YER']!.balance, d('40'));
   });
+
+  test('البقالة المحلية (بدون إنترنت): الحركات لا تنتظر مزامنة، وتبقى للترقية لاحقاً', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    const w = WorkSession(
+      storeId: 'local-store', storeName: 'بقالة', storePhone: '777', appUserId: 'owner', userNo: 1,
+      displayName: 'أحمد', isOwner: true, branch: Branch('lb', 'B1', 'الفرع الرئيسي'), deviceId: 'local-dev',
+      deviceLetter: 'A', enabledCurrencies: ['YER', 'SAR'], defaultCurrency: 'YER', local: true,
+    );
+    final repo = LedgerRepository(db, w);
+    final c = await repo.addCustomer(name: 'زبون', currency: 'YER', openingBalance: d('1000'));
+    final t = await repo.addTx(customerId: c.id, kind: TxKind.debt, amount: d('500'), currency: 'YER');
+    expect(t.sync, SyncState.synced);
+    expect(t.serverSeq, isNull, reason: 'بلا server_seq: تُرفع عند الترقية لسحابية');
+    expect(t.deviceSeq, 2);
+    final list = await repo.watchCustomers().first;
+    expect(list.single.hasPending, isFalse);
+    expect(list.single.balanceIn('YER'), d('1500'));
+    // الإلغاء يعمل كالعادة
+    await repo.voidTx(t, 'خطأ', alreadyVoided: const {});
+    expect(Ledger.balances(await repo.watchTxs(c.id).first)['YER']!.balance, d('1000'));
+    await db.close();
+  });
 }

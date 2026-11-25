@@ -316,6 +316,9 @@ class WorkSession {
   final List<String> enabledCurrencies;
   final String defaultCurrency;
 
+  /// بقالة على هذا الجوال فقط (أُنشئت بدون إنترنت): لا خادم ولا مزامنة
+  final bool local;
+
   const WorkSession({
     required this.storeId,
     required this.storeName,
@@ -329,6 +332,7 @@ class WorkSession {
     required this.deviceLetter,
     required this.enabledCurrencies,
     required this.defaultCurrency,
+    this.local = false,
   });
 
   /// بادئة أرقام الفواتير: فرع + جهاز (B1-A-0001)
@@ -348,6 +352,7 @@ class WorkSession {
         'device_letter': deviceLetter,
         'currencies': enabledCurrencies,
         'default_currency': defaultCurrency,
+        'local': local,
       };
 
   factory WorkSession.fromJson(Map<String, dynamic> j) => WorkSession(
@@ -363,6 +368,7 @@ class WorkSession {
         deviceLetter: j['device_letter'],
         enabledCurrencies: List<String>.from(j['currencies']),
         defaultCurrency: j['default_currency'],
+        local: j['local'] == true,
       );
 }
 

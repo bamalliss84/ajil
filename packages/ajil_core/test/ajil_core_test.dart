@@ -304,4 +304,38 @@ void main() {
       expect(AjilError.isConnectivity('JWT expired'), isFalse);
     });
   });
+
+  group('التجربة بدون إنترنت', () {
+    final start = DateTime.utc(2026, 11, 1, 10);
+    test('30 يوماً ثم قراءة فقط', () {
+      final t = LocalTrial(start, start);
+      expect(t.daysLeft(start), 30);
+      expect(t.isExpired(start.add(const Duration(days: 29, hours: 23))), isFalse);
+      expect(t.daysLeft(start.add(const Duration(days: 29, hours: 23))), 1);
+      expect(t.isExpired(start.add(const Duration(days: 30))), isTrue);
+      expect(t.daysLeft(start.add(const Duration(days: 31))), 0);
+    });
+    test('إرجاع تاريخ الجوال لا يمدد التجربة', () {
+      final seen = LocalTrial(start, start).seen(start.add(const Duration(days: 31)));
+      final back = start.add(const Duration(days: 2)); // أرجع التاريخ
+      expect(seen.isExpired(back), isTrue);
+      expect(seen.clockMovedBack(back), isTrue);
+      expect(seen.seen(back).lastSeen, seen.lastSeen, reason: 'آخر وقت لا يرجع');
+    });
+    test('الحفظ والقراءة', () {
+      final t = LocalTrial(start, start.add(const Duration(days: 3)));
+      final kv = t.toKv();
+      final r = LocalTrial.fromKv(kv['trial_started_at'], kv['clock_last_seen'])!;
+      expect(r.startedAt, start);
+      expect(r.lastSeen, start.add(const Duration(days: 3)));
+      expect(LocalTrial.fromKv(null, null), isNull);
+      expect(LocalTrial.fromKv(kv['trial_started_at'], '2000-01-01T00:00:00Z')!.lastSeen, start);
+    });
+    test('الجلسة المحلية تُحفظ وتُقرأ', () {
+      const w = WorkSession(storeId: 's', storeName: 'ب', storePhone: '777', appUserId: 'u', userNo: 1,
+          displayName: 'أ', isOwner: true, branch: Branch('b', 'B1', 'الرئيسي'), deviceId: 'd', deviceLetter: 'A',
+          enabledCurrencies: ['YER'], defaultCurrency: 'YER', local: true);
+      expect(WorkSession.fromJson(w.toJson()).local, isTrue);
+    });
+  });
 }

@@ -191,12 +191,14 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             ListTile(leading: const Icon(Icons.picture_as_pdf_outlined), title: const Text('مشاركة الكشف PDF'), onTap: () => Navigator.pop(ctx, 'pdf')),
             ListTile(leading: const Icon(Icons.print_outlined), title: const Text('طباعة الكشف'), onTap: () => Navigator.pop(ctx, 'print')),
-            ListTile(
-              leading: const Icon(Icons.link_rounded),
-              title: const Text('رابط كشف الحساب'),
-              subtitle: const Text('صفحة يفتحها الزبون من جواله: نسخ، مشاركة، تجديد'),
-              onTap: () => Navigator.pop(ctx, 'link'),
-            ),
+            // رابط الكشف يحتاج الخادم: ليس للبقالة المحلية
+            if (!ref.read(sessionProvider).isLocal)
+              ListTile(
+                leading: const Icon(Icons.link_rounded),
+                title: const Text('رابط كشف الحساب'),
+                subtitle: const Text('صفحة يفتحها الزبون من جواله: نسخ، مشاركة، تجديد'),
+                onTap: () => Navigator.pop(ctx, 'link'),
+              ),
             ListTile(
               leading: Icon(Icons.date_range_outlined, color: _period == null ? null : context.ajil.primary),
               title: const Text('فترة الكشف'),

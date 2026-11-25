@@ -1,4 +1,5 @@
 import 'package:ajil_core/ajil_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -167,7 +168,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   const SizedBox(height: 28),
                   Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                     LinkText('نسيت كلمة المرور؟', onTap: () => context.push('/reset')),
-                    LinkText('إنشاء بقالة جديدة', onTap: () => context.push('/register')),
+                    // الجوال: إنشاء البقالة بدون إنترنت أولاً؛ الويب يحتاج حساباً سحابياً
+                    LinkText('إنشاء بقالة جديدة', onTap: () => context.push(kIsWeb ? '/register' : '/start')),
                   ]),
                 ]),
               ),

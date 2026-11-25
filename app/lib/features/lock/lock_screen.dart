@@ -48,7 +48,11 @@ class _LockScreenState extends ConsumerState<LockScreen> {
       if (!mounted) return;
       if (!ok) {
         setState(() => _pin = '');
-        if (s.lock.mustUsePassword) {
+        if (s.isLocal && (s.lock.mustUsePassword || s.lock.waitLeft > Duration.zero)) {
+          // البقالة المحلية لا كلمة مرور لها: انتظار يزيد مع كل خطأ
+          if (s.lock.waitLeft == Duration.zero) s.lock.startCooldown();
+          showError(context, 'x: محاولات كثيرة — انتظر ${s.lock.waitLeft.inSeconds + 1} ثانية ثم حاول');
+        } else if (s.lock.mustUsePassword) {
           showError(context, 'x: محاولات كثيرة — ادخل بكلمة المرور');
           await s.logout();
         } else {
@@ -99,8 +103,10 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                     ),
                     const Spacer(),
                     const SizedBox(height: 24),
-                    LinkText('الدخول بكلمة المرور', onTap: () => s.logout()),
-                    LinkText('تبديل المستخدم', onTap: () => s.logout()),
+                    if (!s.isLocal) ...[
+                      LinkText('الدخول بكلمة المرور', onTap: () => s.logout()),
+                      LinkText('تبديل المستخدم', onTap: () => s.logout()),
+                    ],
                     const SizedBox(height: 4),
                     Text('يُقفل التطبيق بعد 5 دقائق بدون استخدام', style: TextStyle(fontSize: 13, color: context.ajil.textMuted)),
                   ]),

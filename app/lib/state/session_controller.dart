@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:drift/drift.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 import '../core/config.dart';
 import '../data/device_identity.dart';
@@ -18,6 +19,7 @@ import '../data/sync_engine.dart';
 import '../security/app_lock.dart';
 import '../services/notifications.dart';
 import '../data/local/mappers.dart';
+import 'local_store.dart';
 import 'theme_controller.dart';
 
 /// ما يحفظه الجوال لشاشة الدخول: رقم البقالة، رقم المستخدم، الفروع، آخر فرع
@@ -77,6 +79,14 @@ class SessionController extends ChangeNotifier {
   /// فُتح من النسخة المحفوظة لأن الخادم لم يُوصل إليه — تُحدَّث البيانات بعد أول مزامنة ناجحة
   bool openedOffline = false;
 
+  /// البقالة المحلية (بدون إنترنت) والتجربة — null للبقالة السحابية
+  LocalStoreProfile? local;
+  LocalTrial? trial;
+  Timer? _clockTimer;
+
+  /// بقالة على هذا الجوال فقط: لا خادم ولا مزامنة
+  bool get isLocal => session?.local == true;
+
   Timer? _timer;
   RealtimeChannel? _channel;
   StreamSubscription? _conn;
@@ -97,6 +107,18 @@ class SessionController extends ChangeNotifier {
 
   /// عند فتح التطبيق: إن كانت هناك جلسة محفوظة نذهب لشاشة القفل مباشرة
   Future<void> restore() async {
+    // البقالة المحلية أولاً: تفتح دائماً بدون نت ولا حساب
+    final lp = kIsWeb ? null : await LocalStoreProfile.read(storage);
+    if (lp != null) {
+      try {
+        await _openLocal(lp);
+        stage = await lock.hasPin() ? SessionStage.locked : SessionStage.needsPin;
+      } catch (_) {
+        stage = SessionStage.loggedOut;
+      }
+      notifyListeners();
+      return;
+    }
     final raw = await storage.read(key: _kMemory);
     if (raw != null) memory = LoginMemory.fromJson(jsonDecode(raw));
     if (supabase.auth.currentSession != null && memory?.lastBranchId != null) {
@@ -109,6 +131,95 @@ class SessionController extends ChangeNotifier {
         stage = SessionStage.loggedOut;
       }
     }
+    notifyListeners();
+  }
+
+  /// إنشاء بقالة على الجوال بدون إنترنت: تجربة 30 يوماً، ثم رمز PIN
+  Future<void> createLocalStore({
+    required String storeName,
+    required String storePhone,
+    required String ownerName,
+    required String currency,
+    String? googleEmail,
+  }) async {
+    if (kIsWeb) throw const AjilError('local_web', 'صفحة الويب تحتاج حساباً سحابياً');
+    if (await LocalStoreProfile.read(storage) != null) {
+      throw const AjilError('local_exists', 'توجد بقالة على هذا الجوال');
+    }
+    if (storeName.trim().isEmpty || ownerName.trim().isEmpty) {
+      throw const AjilError('x', 'اكتب اسم البقالة واسمك');
+    }
+    final email = googleEmail?.trim() ?? '';
+    if (email.isNotEmpty && !LocalStoreProfile.validEmail(email)) {
+      throw const AjilError('x', 'بريد Google غير صحيح — اتركه فارغاً إن شئت');
+    }
+    const uuid = Uuid();
+    final p = LocalStoreProfile(
+      storeId: uuid.v4(),
+      branchId: uuid.v4(),
+      ownerId: uuid.v4(),
+      deviceId: uuid.v4(),
+      storeName: storeName.trim(),
+      storePhone: Identity.normalizePhone(storePhone, countryCode: AppConfig.countryCode),
+      ownerName: ownerName.trim(),
+      currency: currency,
+      createdAt: DateTime.now(),
+      googleEmail: email.isEmpty ? null : email,
+    );
+    await p.write(storage);
+    await _openLocal(p);
+    stage = SessionStage.needsPin;
+    notifyListeners();
+  }
+
+  Future<void> _openLocal(LocalStoreProfile p) async {
+    local = p;
+    session = p.toSession();
+    settings = null;
+    openedOffline = false;
+    online = false; // لا اتصال بالخادم إطلاقاً في البقالة المحلية
+    await theme?.attach(p.ownerId);
+    await db?.close();
+    db = AppDatabase.forStore(p.storeId, key: _dbKey.obtain);
+    repo = LedgerRepository(db!, session!);
+    // التجربة في القاعدة المشفّرة؛ تبدأ من وقت الإنشاء
+    trial = LocalTrial.fromKv(await db!.kvGet('trial_started_at'), await db!.kvGet('clock_last_seen')) ??
+        LocalTrial(p.createdAt, p.createdAt);
+    await _touchClock();
+    _clockTimer?.cancel();
+    _clockTimer = Timer.periodic(const Duration(minutes: 5), (_) => _touchClock());
+    lock.attach(p.ownerId);
+  }
+
+  /// يحفظ أحدث وقت شوهد (إرجاع تاريخ الجوال لا يمدد التجربة) ويحدّث حالة الاشتراك
+  Future<void> _touchClock() async {
+    final t = trial;
+    final d = db;
+    if (t == null || d == null) return;
+    final now = DateTime.now();
+    final wasExpired = subscriptionExpired;
+    trial = t.seen(now);
+    for (final e in trial!.toKv().entries) {
+      await d.kvSet(e.key, e.value);
+    }
+    subscription = {
+      'plan_code': 'trial',
+      'expires_at': trial!.expiresAt.toUtc().toIso8601String(),
+      'plans': {'name_ar': 'تجربة مجانية'},
+    };
+    if (wasExpired != subscriptionExpired) notifyListeners();
+  }
+
+  /// بريد Google للنسخ الاحتياطي (اختياري؛ الربط الفعلي بـ Drive عند أول اتصال)
+  Future<void> setGoogleEmail(String? email) async {
+    final p = local;
+    if (p == null) return;
+    final v = email?.trim() ?? '';
+    if (v.isNotEmpty && !LocalStoreProfile.validEmail(v)) {
+      throw const AjilError('x', 'بريد Google غير صحيح');
+    }
+    local = p.withEmail(v);
+    await local!.write(storage);
     notifyListeners();
   }
 
@@ -332,8 +443,13 @@ class SessionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// الخروج: الانتقال لفرع آخر يكون بالخروج ثم الدخول
+  /// الخروج: الانتقال لفرع آخر يكون بالخروج ثم الدخول.
+  /// البقالة المحلية لا خروج منها (لا حساب تعود إليه) — القفل برمز PIN يكفي
   Future<void> logout({bool wipeLocal = false}) async {
+    if (isLocal) {
+      lock.lock();
+      return;
+    }
     _timer?.cancel();
     await _syncSub?.cancel();
     await _conn?.cancel();
@@ -362,12 +478,19 @@ class SessionController extends ChangeNotifier {
   /// الويب يعمل متصلاً فقط: الكتابة ممنوعة بدون اتصال
   bool get canWrite => (!kIsWeb || online) && !subscriptionExpired;
 
+  /// الأيام المتبقية من تجربة البقالة المحلية (null للسحابية)
+  int? get trialDaysLeft => isLocal ? trial?.daysLeft(DateTime.now()) : null;
+
   /// سبب منع الكتابة (بصيغة رسالة الخطأ) — يُعرض إن حاول المستخدم الحفظ
   String get writeBlockedError => subscriptionExpired
-      ? 'subscription_expired: الاشتراك منتهٍ — البيانات للقراءة فقط'
+      ? (isLocal
+          ? 'trial_expired: انتهت التجربة المجانية — البيانات للقراءة فقط'
+          : 'subscription_expired: الاشتراك منتهٍ — البيانات للقراءة فقط')
       : 'offline: لا يوجد اتصال — التسجيل من صفحة الويب يحتاج إنترنت';
 
   bool get subscriptionExpired {
+    // البقالة المحلية: بعد التجربة مباشرة «قراءة فقط»، و«الآن» لا يرجع للوراء
+    if (isLocal) return trial?.isExpired(DateTime.now()) ?? false;
     final exp = subscription?['expires_at'];
     if (exp == null) return false;
     return DateTime.parse(exp).add(const Duration(days: 7)).isBefore(DateTime.now());

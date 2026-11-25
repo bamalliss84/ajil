@@ -70,7 +70,7 @@ class _BalanceNoticesScreenState extends ConsumerState<BalanceNoticesScreen> wit
     final s = ref.read(sessionProvider);
     final repo = repoOf(ref);
     _tpl.text = (s.settings?['balance_notice_template'] as String?) ?? BalanceNotices.defaultTemplate;
-    await repo.refreshNotices(s.api);
+    if (!s.isLocal) await repo.refreshNotices(s.api); // المحلية: لا جوالات أخرى
     final b = await repo.loadNoticeBatch();
     if (b != null && !b.finished) {
       _batch = b;
@@ -105,7 +105,7 @@ class _BalanceNoticesScreenState extends ConsumerState<BalanceNoticesScreen> wit
     if (sel == null || sel.recipients.isEmpty) return;
     final s = ref.read(sessionProvider);
     final tpl = _tpl.text.trim().isEmpty ? BalanceNotices.defaultTemplate : _tpl.text.trim();
-    if (_saveTemplate && s.session!.isOwner) {
+    if (_saveTemplate && s.session!.isOwner && !s.isLocal) {
       try {
         await s.api.updateSettings(s.session!.storeId, {'balance_notice_template': tpl});
         s.settings?['balance_notice_template'] = tpl;

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/theme.dart';
+import '../features/auth/local_start_screen.dart' show editGoogleEmail;
 import '../state/providers.dart';
 import 'ui.dart';
 
@@ -72,6 +73,35 @@ class StatusBanner extends ConsumerWidget {
         fg: context.ajil.infoText,
         action: ('تغيير', () => context.push('/settings')),
       );
+    }
+    if (s.isLocal) {
+      // البقالة المحلية: التجربة، ثم «دفترك غير محمي» حتى يُربط Google Drive (DECISIONS §3، §5)
+      final days = s.trialDaysLeft ?? 0;
+      return Column(children: [
+        if (s.subscriptionExpired)
+          _Banner(
+            icon: Icons.lock_clock_outlined,
+            text: 'انتهت التجربة المجانية — البيانات للقراءة فقط. للاشتراك تواصل مع الوكيل',
+            bg: context.ajil.debtBg,
+            fg: context.ajil.debtText,
+          )
+        else if (days <= 7)
+          _Banner(
+            icon: Icons.hourglass_bottom_rounded,
+            text: days == 1 ? 'آخر يوم في التجربة المجانية' : 'بقي $days أيام من التجربة المجانية',
+            bg: context.ajil.pendingBg,
+            fg: context.ajil.pendingText,
+          ),
+        _Banner(
+          icon: Icons.shield_outlined,
+          text: s.local?.googleEmail == null
+              ? 'دفترك غير محمي — اربط بريدك لحفظ نسخة في Google Drive'
+              : 'دفترك غير محمي — تُربط ${s.local!.googleEmail} بـ Google Drive عند توفر الإنترنت',
+          bg: context.ajil.infoBg,
+          fg: context.ajil.infoText,
+          action: ('البريد', () => editGoogleEmail(context, ref)),
+        ),
+      ]);
     }
     if (s.subscriptionExpired) {
       return _Banner(

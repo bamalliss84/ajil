@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config.dart';
 import '../../core/theme.dart';
+import '../auth/local_start_screen.dart' show editGoogleEmail;
 import 'theme_screen.dart' show Swatch;
 import '../../state/providers.dart';
 import '../../widgets/common.dart';
@@ -28,7 +29,9 @@ class SettingsScreen extends ConsumerWidget {
         title: 'الإعدادات',
         titleSize: 22,
         showLeading: false,
-        subtitle: '${w.storeName} · ${w.branch.name} · ${w.displayName}${w.isOwner ? ' (المالك)' : ''}',
+        subtitle: w.local
+            ? '${w.storeName} · ${w.displayName} · على هذا الجوال'
+            : '${w.storeName} · ${w.branch.name} · ${w.displayName}${w.isOwner ? ' (المالك)' : ''}',
       ),
       bottomNavigationBar: const AjilNavBar(index: 3),
       body: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
@@ -45,16 +48,27 @@ class SettingsScreen extends ConsumerWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('الباقة: $plan', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                 if (exp != null)
-                  Text('تنتهي: ${intl.DateFormat('d MMMM y', 'ar').format(exp)}',
+                  Text(
+                      s.isLocal && !s.subscriptionExpired
+                          ? 'بقي ${s.trialDaysLeft} يوماً · تنتهي ${intl.DateFormat('d MMMM y', 'ar').format(exp)}'
+                          : '${s.subscriptionExpired ? 'انتهت' : 'تنتهي'}: ${intl.DateFormat('d MMMM y', 'ar').format(exp)}',
                       style: TextStyle(fontSize: 13, color: s.subscriptionExpired ? context.ajil.debt : context.ajil.textMuted)),
+                if (s.isLocal)
+                  Text('بدون إنترنت — للاشتراك تواصل مع الوكيل', style: TextStyle(fontSize: 12.5, color: context.ajil.textMuted)),
               ]),
             ),
-            if (w.isOwner)
+            if (w.isOwner && !w.local)
               LinkText('تفعيل بكود', onTap: () => _redeem(context, ref), size: 14, weight: FontWeight.w500),
           ]),
         ),
-        const _PlanUsage(),
-        if (w.isOwner)
+        if (!w.local) const _PlanUsage(),
+        if (w.local)
+          _group(context, [
+            _tile(context, Icons.alternate_email_rounded,
+                s.local?.googleEmail == null ? 'بريد Google للنسخ الاحتياطي' : 'بريد Google: ${s.local!.googleEmail}',
+                () => editGoogleEmail(context, ref)),
+          ]),
+        if (w.isOwner && !w.local)
           _group(context, [
             _tile(context, Icons.notifications_active_outlined, 'التنبيهات والتحصيل', () => context.push('/settings/reminders')),
             _tile(context, Icons.people_alt_outlined, 'الموظفون', () => context.push('/settings/employees')),
@@ -97,7 +111,8 @@ class SettingsScreen extends ConsumerWidget {
           ),
         ),
         _group(context, [
-          _tile(context, Icons.sync_outlined, 'حركات غير متزامنة', () => context.push('/unsynced'), trailing: s.pending > 0 ? '${s.pending}' : null),
+          if (!w.local)
+            _tile(context, Icons.sync_outlined, 'حركات غير متزامنة', () => context.push('/unsynced'), trailing: s.pending > 0 ? '${s.pending}' : null),
           _row(context, 
             Icons.translate_outlined,
             'الأرقام الهندية (١٢٣)',
@@ -110,12 +125,15 @@ class SettingsScreen extends ConsumerWidget {
               },
             ),
           ),
-          _tile(context, Icons.password_outlined, 'تغيير كلمة المرور', () => _changePassword(context, ref)),
+          if (!w.local) _tile(context, Icons.password_outlined, 'تغيير كلمة المرور', () => _changePassword(context, ref)),
           if (AppConfig.supportWhatsapp.isNotEmpty)
             _tile(context, Icons.support_agent_outlined, 'الدعم الفني (واتساب)',
                 () => launchUrl(Uri.parse('https://wa.me/${AppConfig.supportWhatsapp}'), mode: LaunchMode.externalApplication)),
         ]),
-        _group(context, [_tile(context, Icons.logout, 'خروج (لتبديل الفرع أو المستخدم)', () => s.logout(), color: context.ajil.debt)]),
+        if (w.local)
+          _group(context, [_tile(context, Icons.lock_outline_rounded, 'قفل التطبيق الآن', () => s.logout())])
+        else
+          _group(context, [_tile(context, Icons.logout, 'خروج (لتبديل الفرع أو المستخدم)', () => s.logout(), color: context.ajil.debt)]),
       ]),
     );
   }

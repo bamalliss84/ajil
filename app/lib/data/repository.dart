@@ -340,7 +340,9 @@ class LedgerRepository {
       deviceId: session.deviceId,
       deviceSeq: seq,
       createdAt: createdAt ?? DateTime.now(),
-      sync: SyncState.pending,
+      // البقالة المحلية لا خادم لها: لا «بانتظار المزامنة». عند الترقية لسحابية تُعاد كل
+      // الحركات بلا server_seq إلى pending وتُرفع بنفس المزامنة (DECISIONS §8)
+      sync: session.local ? SyncState.synced : SyncState.pending,
     );
     await db.into(db.localTxs).insert(t.toCompanion());
     return t;

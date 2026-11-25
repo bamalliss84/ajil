@@ -67,6 +67,7 @@ class AppLock extends ChangeNotifier with WidgetsBindingObserver {
 
   /// يرجع false عند الخطأ؛ بعد 5 أخطاء يجب الدخول بكلمة المرور
   Future<bool> unlockWithPin(String pin) async {
+    if (waitLeft > Duration.zero) return false;
     final salt = await _storage.read(key: _k('salt'));
     final stored = await _storage.read(key: _k('pin'));
     if (salt == null || stored == null) return false;
@@ -81,6 +82,20 @@ class AppLock extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   bool get mustUsePassword => _failed >= maxPinAttempts;
+
+  /// للبقالة المحلية (لا كلمة مرور): بعد 5 أخطاء انتظار يزيد مع كل خطأ (دقيقة، دقيقتان، …)
+  DateTime? _blockedUntil;
+  Duration get waitLeft {
+    final b = _blockedUntil;
+    if (b == null) return Duration.zero;
+    final d = b.difference(DateTime.now());
+    return d.isNegative ? Duration.zero : d;
+  }
+
+  void startCooldown() {
+    final n = _failed - maxPinAttempts + 1;
+    _blockedUntil = DateTime.now().add(Duration(minutes: n < 1 ? 1 : n));
+  }
 
   Future<bool> biometricEnabled() async => (await _storage.read(key: _k('bio'))) == '1';
   Future<void> setBiometric(bool on) => _storage.write(key: _k('bio'), value: on ? '1' : '0');

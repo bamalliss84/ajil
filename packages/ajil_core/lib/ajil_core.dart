@@ -12,3 +12,4 @@ export 'src/signing.dart';
 export 'src/arabic_words.dart';
 export 'src/balance_notice.dart';
 export 'src/reports.dart';
+export 'src/local_trial.dart';

@@ -21,6 +21,7 @@ final reportUserNamesProvider = FutureProvider.autoDispose<Map<String, String>>(
   final s = ref.read(sessionProvider);
   final w = s.session!;
   final names = {w.appUserId: '${w.displayName} (${w.isOwner ? 'المالك' : 'موظف'})'};
+  if (s.isLocal) return names; // البقالة المحلية: مستخدم واحد ولا خادم
   try {
     for (final u in await s.api.users()) {
       names[u['id'] as String] = '${u['display_name']} (${u['role'] == 'owner' ? 'المالك' : 'موظف'})';
