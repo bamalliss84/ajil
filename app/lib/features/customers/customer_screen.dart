@@ -39,6 +39,7 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen> {
     final customer = ref.watch(customerProvider(widget.customerId)).valueOrNull;
     final txs = ref.watch(customerTxsProvider(widget.customerId)).valueOrNull ?? const [];
     final promises = ref.watch(promisesProvider(widget.customerId)).valueOrNull ?? const [];
+    final others = ref.watch(otherBranchesProvider(widget.customerId)).valueOrNull ?? const <OtherBranchBalance>[];
     final f = ref.watch(moneyFormatProvider);
     if (customer == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
 
@@ -46,7 +47,7 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen> {
     final st = Statement.forPeriod(customer, txs, _period, onlyCurrency: _currency);
     final lastPay = LastPayment.of(txs);
     final promise = promises.isEmpty ? null : promises.first;
-    final cwb = CustomerWithBalance(customer, balances, false, null);
+    final cwb = CustomerWithBalance(customer, balances, false, null, others: others);
     final voided = Ledger.voidedIds(txs);
 
     return Scaffold(
@@ -104,7 +105,8 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen> {
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(color: context.ajil.background, borderRadius: BorderRadius.circular(12)),
-                    child: Text('لا توجد حركات بعد — سجّل أول دين أو سداد', textAlign: TextAlign.center,
+                    child: Text(others.isEmpty ? 'لا توجد حركات بعد — سجّل أول دين أو سداد' : 'لا حركات له في هذا الفرع',
+                        textAlign: TextAlign.center,
                         style: TextStyle(color: context.ajil.textMuted, fontSize: 14)),
                   )
                 else
@@ -114,6 +116,10 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen> {
                       if (b != balances.values.last) const SizedBox(width: 10),
                     ],
                   ]),
+                if (others.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  _AllBranches(branchName: s.session!.branch.name, cwb: cwb),
+                ],
                 if (promise != null) ...[
                   const SizedBox(height: 14),
                   InfoStrip(
@@ -383,6 +389,68 @@ class _BalanceCard extends ConsumerWidget {
         // بدل «ديون ٣٨ مليون · مسدد ٣٧ مليون»: المعلومة التي يحتاجها صاحب البقالة فعلاً
         Text(l == null ? 'لم يسدد بعد' : 'آخر سداد ${f.amount(l.amount, b.currency)} · ${_ago(f, l.at)}',
             maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: soft)),
+      ]),
+    );
+  }
+}
+
+/// «كل الفروع»: رصيده في هذا الفرع وفي كل فرع آخر والإجمالي (الفروع الأخرى حسب آخر مزامنة)
+class _AllBranches extends ConsumerWidget {
+  const _AllBranches({required this.branchName, required this.cwb});
+  final String branchName;
+  final CustomerWithBalance cwb;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final f = ref.watch(moneyFormatProvider);
+    final totals = cwb.totals;
+    final currencies = totals.keys.toList()..sort();
+    final byBranch = <String, List<OtherBranchBalance>>{};
+    for (final o in cwb.others) {
+      (byBranch[o.branchName] ??= []).add(o);
+    }
+
+    Widget amounts(Map<String, Decimal> m, {bool bold = false}) {
+      final parts = [
+        for (final c in currencies)
+          if ((m[c] ?? Decimal.zero) != Decimal.zero) (c, m[c]!),
+      ];
+      return Text(
+        parts.isEmpty ? 'لا شيء' : parts.map((p) => '${f.amount(p.$2.abs(), p.$1, withSymbol: true)}${p.$2 < Decimal.zero ? ' له' : ''}').join(' · '),
+        textAlign: TextAlign.end,
+        style: TextStyle(fontSize: bold ? 15 : 13.5, fontWeight: bold ? FontWeight.w700 : FontWeight.w500, color: context.ajil.text),
+      );
+    }
+
+    Widget row(String label, Widget value, {bool muted = true}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: Text(label, style: TextStyle(fontSize: 13.5, color: muted ? context.ajil.textMuted : context.ajil.text))),
+            const SizedBox(width: 8),
+            Flexible(flex: 2, child: value),
+          ]),
+        );
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: context.ajil.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: context.ajil.divider),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Icon(Icons.store_mall_directory_outlined, size: 18, color: context.ajil.textSoft),
+          const SizedBox(width: 6),
+          Text('كل الفروع', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: context.ajil.text)),
+          const Spacer(),
+          Text('حسب آخر مزامنة', style: TextStyle(fontSize: 11.5, color: context.ajil.textMuted)),
+        ]),
+        const SizedBox(height: 6),
+        row('$branchName (هنا)', amounts({for (final b in cwb.balances.values) b.currency: b.balance})),
+        for (final e in byBranch.entries) row(e.key, amounts({for (final o in e.value) o.currency: o.balance})),
+        Divider(height: 14, color: context.ajil.divider),
+        row('الإجمالي', amounts(totals, bold: true), muted: false),
       ]),
     );
   }

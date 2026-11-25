@@ -14,6 +14,8 @@
 -- ---------------------------------------------------------------------
 select app.create_store('بقالة الأمانة', '777000001', 'أحمد', '00000000-0000-0000-0000-0000000000a1', 'devkey-A') as store_a \gset
 select app.create_store('بقالة النور',   '777000002', 'سالم', '00000000-0000-0000-0000-0000000000b1', 'devkey-B') as store_b \gset
+-- هذا الملف يختبر الفروع المعزولة (الزبائن غير مشتركة). الوضع المشترك: shared_customers_test.sql
+update app.store_settings set shared_customers = false;
 select id as owner_a from app.app_users where store_id = :'store_a' and user_no = 1 \gset
 select id as owner_b from app.app_users where store_id = :'store_b' and user_no = 1 \gset
 select id as branch_a1 from app.branches where store_id = :'store_a' \gset

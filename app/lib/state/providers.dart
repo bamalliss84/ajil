@@ -32,6 +32,11 @@ final customerTxsProvider = StreamProvider.autoDispose.family<List<LedgerTx>, St
   return ref.watch(sessionProvider).repo!.watchTxs(id);
 });
 
+/// رصيد الزبون في الفروع الأخرى (الزبون في كل الفروع)
+final otherBranchesProvider = StreamProvider.autoDispose.family<List<OtherBranchBalance>, String>((ref, id) {
+  return ref.watch(sessionProvider).repo!.watchOtherBranches(id);
+});
+
 final branchTxsProvider = StreamProvider.autoDispose<List<LedgerTx>>((ref) {
   final s = ref.watch(sessionProvider);
   if (s.repo == null) return const Stream.empty();

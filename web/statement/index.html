@@ -208,6 +208,14 @@ function render(d) {
     label.append(el('span', 'pill ' + cls, v > 0 ? 'عليك' : v < 0 ? 'لك' : 'صافٍ'));
     top.append(label, numSpan('bal-amount ' + cls, money(v, b.currency)));
     row.append(top);   // الصافي فقط: لا إجماليات تاريخية بالملايين
+    // الزبون في أكثر من فرع: الإجمالي أعلاه، وتفصيل كل فرع تحته
+    for (const br of (b.branches || [])) {
+      if (Number(br.balance) === 0) continue;
+      const r = el('div', 'kv');
+      r.append(el('span', 'k', br.branch));
+      r.append(numSpan('', money(br.balance, b.currency) + sideOf(Number(br.balance))));
+      row.append(r);
+    }
     balWrap.append(row);
   }
   head.append(balWrap);
@@ -253,6 +261,7 @@ function render(d) {
   const txCard = el('div', 'card');
   txCard.append(el('h2', null, hasFrom ? 'حركات الفترة' : 'كل الحركات'));
   const txs = d.transactions || [];
+  const multiBranch = new Set(txs.map((t) => t.branch)).size > 1 || all.some((b) => (b.branches || []).length > 1);
   if (txs.length === 0) txCard.append(el('p', 'sub', 'لا توجد حركات في هذه الفترة.'));
   for (const t of txs) {
     const [label, isDebit] = KINDS[t.kind] || [t.kind, true];
@@ -260,7 +269,7 @@ function render(d) {
     const m = el('div', 'tx-main');
     m.append(el('div', 'tx-kind', label));
     if (t.description) m.append(el('div', 'tx-desc', t.description));
-    m.append(el('div', 'tx-date', fmtDate(t.date)));
+    m.append(el('div', 'tx-date', fmtDate(t.date) + (multiBranch && t.branch ? ' · ' + t.branch : '')));
     const side = el('div', 'tx-side');
     side.append(numSpan('tx-amt ' + (isDebit ? 'debt' : 'pay'), (isDebit ? '+' : '−') + money(t.amount, t.currency)));
     if (t.balance != null) {

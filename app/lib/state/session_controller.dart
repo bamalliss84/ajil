@@ -269,7 +269,7 @@ class SessionController extends ChangeNotifier {
       online = up;
       notifyListeners();
     });
-    _channel = api.subscribeBranch(session!.branch.id, () => sync!.syncNow());
+    _channel = api.subscribeBranch(session!.branch.id, () => sync!.syncNow(), storeId: session!.storeId);
     unawaited(sync!.syncNow(verify: true));
   }
 

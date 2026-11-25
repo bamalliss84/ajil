@@ -8,17 +8,51 @@ import 'package:uuid/uuid.dart';
 import 'local/db.dart';
 import 'local/mappers.dart';
 import 'remote/remote_api.dart';
+import 'sync_engine.dart';
 
-/// زبون مع أرصدته — لعرض القوائم
+/// رصيد الزبون في فرع آخر (من الخادم بعد آخر مزامنة) — الموظف يرى الإجمالي لا الحركات
+class OtherBranchBalance {
+  final String branchId;
+  final String branchName;
+  final String currency;
+  final Decimal balance;
+  const OtherBranchBalance(this.branchId, this.branchName, this.currency, this.balance);
+}
+
+/// زبون مع أرصدته — لعرض القوائم.
+/// [balances] رصيد هذا الفرع (من الحركات المحلية)، و[others] رصيده في الفروع الأخرى
 class CustomerWithBalance {
   final Customer customer;
   final Map<String, CurrencyBalance> balances;
   final bool hasPending;
   final DateTime? lastTxAt;
-  const CustomerWithBalance(this.customer, this.balances, this.hasPending, this.lastTxAt);
+  final List<OtherBranchBalance> others;
+  const CustomerWithBalance(this.customer, this.balances, this.hasPending, this.lastTxAt, {this.others = const []});
 
+  /// رصيد هذا الفرع
   Decimal balanceIn(String currency) => balances[currency]?.balance ?? Decimal.zero;
-  bool get hasDebt => balances.values.any((b) => b.balance > Decimal.zero);
+  bool get hasDebt => totals.values.any((b) => b > Decimal.zero);
+
+  /// له رصيد غير صفري في فرع آخر
+  bool get inOtherBranches => others.any((o) => o.balance != Decimal.zero);
+
+  /// الرصيد الكلي لكل عملة = هذا الفرع + الفروع الأخرى
+  Map<String, Decimal> get totals => totalsOf(balances, others);
+
+  /// نفس [totals] بشكل CurrencyBalance (للعرض ورسائل الرصيد وسقف الدين)
+  Map<String, CurrencyBalance> get totalBalances => {
+        for (final e in totals.entries)
+          e.key: CurrencyBalance(e.key, e.value > Decimal.zero ? e.value : Decimal.zero,
+              e.value < Decimal.zero ? -e.value : Decimal.zero),
+      };
+
+  static Map<String, Decimal> totalsOf(Map<String, CurrencyBalance> here, List<OtherBranchBalance> others) {
+    final m = {for (final b in here.values) b.currency: b.balance};
+    for (final o in others) {
+      m[o.currency] = (m[o.currency] ?? Decimal.zero) + o.balance;
+    }
+    return m;
+  }
 }
 
 /// كل الكتابة تمر من هنا: تُحفظ محلياً فوراً (تعمل بدون نت) ثم يرفعها محرك المزامنة
@@ -30,17 +64,58 @@ class LedgerRepository {
 
   String get _branch => session.branch.id;
 
+  /// إعداد البقالة كما وصل في آخر مزامنة (الافتراضي في الخادم: مشتركة)
+  Future<bool> sharedCustomers() async => await db.kvGet(SyncEngine.sharedCustomersKey) != 'false';
+
+  Future<Map<String, String>> branchNames() async {
+    final raw = await db.kvGet(SyncEngine.branchNamesKey);
+    if (raw == null) return {};
+    try {
+      return Map<String, String>.from(jsonDecode(raw) as Map);
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// زبائن هذا الفرع، أو زبائن البقالة كلها إذا كانت مشتركة
+  Future<List<CustomerRow>> _customerRows() async {
+    final shared = await sharedCustomers();
+    return (db.select(db.localCustomers)
+          ..where((c) => shared ? c.storeId.equals(session.storeId) | c.branchId.equals(_branch) : c.branchId.equals(_branch)))
+        .get();
+  }
+
+  /// رصيد كل زبون في الفروع الأخرى (غير الصفري)
+  Future<Map<String, List<OtherBranchBalance>>> _othersByCustomer({String? customerId}) async {
+    if (!await sharedCustomers()) return {};
+    final names = await branchNames();
+    final q = db.select(db.localBranchBalances)..where((b) => b.branchId.equals(_branch).not());
+    if (customerId != null) q.where((b) => b.customerId.equals(customerId));
+    final m = <String, List<OtherBranchBalance>>{};
+    for (final r in await q.get()) {
+      final v = Decimal.parse(r.balance);
+      if (v == Decimal.zero) continue;
+      (m[r.customerId] ??= []).add(OtherBranchBalance(r.branchId, names[r.branchId] ?? 'فرع آخر', r.currency, v));
+    }
+    for (final l in m.values) {
+      l.sort((a, b) => a.branchName.compareTo(b.branchName));
+    }
+    return m;
+  }
+
   // ---------------- قراءة (Streams تتحدث تلقائياً) ----------------
   /// الزبائن مع أرصدتهم — يتحدث عند أي تغيير في الزبائن أو الحركات
   Stream<List<CustomerWithBalance>> watchCustomers({bool includeArchived = false}) async* {
     yield await _loadCustomers(includeArchived);
-    await for (final _ in db.tableUpdates(TableUpdateQuery.onAllTables([db.localCustomers, db.localTxs]))) {
+    await for (final _ in db.tableUpdates(
+        TableUpdateQuery.onAllTables([db.localCustomers, db.localTxs, db.localBranchBalances, db.keyValues]))) {
       yield await _loadCustomers(includeArchived);
     }
   }
 
   Future<List<CustomerWithBalance>> _loadCustomers(bool includeArchived) async {
-    final customers = await (db.select(db.localCustomers)..where((c) => c.branchId.equals(_branch))).get();
+    final customers = await _customerRows();
+    final others = await _othersByCustomer();
     final txs = (await (db.select(db.localTxs)..where((t) => t.branchId.equals(_branch))).get())
         .map((r) => r.toModel())
         .toList();
@@ -57,7 +132,8 @@ class LedgerRepository {
       for (final t in list) {
         if (last == null || t.createdAt.isAfter(last)) last = t.createdAt;
       }
-      return CustomerWithBalance(c, Ledger.balances(list), list.any((t) => t.sync == SyncState.pending), last);
+      return CustomerWithBalance(c, Ledger.balances(list), list.any((t) => t.sync == SyncState.pending), last,
+          others: others[c.id] ?? const []);
     }).toList()
       ..sort((a, b) => (b.lastTxAt ?? DateTime(2000)).compareTo(a.lastTxAt ?? DateTime(2000)));
   }
@@ -65,12 +141,21 @@ class LedgerRepository {
   Stream<Customer?> watchCustomer(String id) =>
       (db.select(db.localCustomers)..where((c) => c.id.equals(id))).watchSingleOrNull().map((r) => r?.toModel());
 
+  /// حركات الزبون في هذا الفرع فقط (حركات الفروع الأخرى لا تُعرض ولا تُلغى من هنا)
   Stream<List<LedgerTx>> watchTxs(String customerId) =>
       (db.select(db.localTxs)
-            ..where((t) => t.customerId.equals(customerId))
+            ..where((t) => t.customerId.equals(customerId) & t.branchId.equals(_branch))
             ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
           .watch()
           .map((rows) => rows.map((r) => r.toModel()).toList());
+
+  /// رصيد الزبون في الفروع الأخرى — يتحدث بعد كل مزامنة
+  Stream<List<OtherBranchBalance>> watchOtherBranches(String customerId) async* {
+    yield (await _othersByCustomer(customerId: customerId))[customerId] ?? const [];
+    await for (final _ in db.tableUpdates(TableUpdateQuery.onAllTables([db.localBranchBalances, db.keyValues]))) {
+      yield (await _othersByCustomer(customerId: customerId))[customerId] ?? const [];
+    }
+  }
 
   Stream<List<LedgerTx>> watchBranchTxs() =>
       (db.select(db.localTxs)..where((t) => t.branchId.equals(_branch))).watch().map((r) => r.map((x) => x.toModel()).toList());
@@ -290,7 +375,7 @@ class LedgerRepository {
   }
 
   Future<(List<Customer>, Map<String, List<LedgerTx>>)> _branchData() async {
-    final customers = (await (db.select(db.localCustomers)..where((c) => c.branchId.equals(_branch))).get())
+    final customers = (await _customerRows())
         .map((r) => r.toModel())
         .toList();
     final byCustomer = <String, List<LedgerTx>>{};

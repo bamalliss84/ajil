@@ -179,7 +179,8 @@ class _CustomerTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final f = ref.watch(moneyFormatProvider);
-    final owed = c.balances.values.where((b) => b.balance != Decimal.zero).toList();
+    // الرصيد الكلي في كل الفروع (الزبون في كل الفروع)
+    final owed = c.totalBalances.values.where((b) => b.balance != Decimal.zero).toList();
     final main = owed.isEmpty ? null : owed.first;
     return Material(
       color: context.ajil.surface,
@@ -224,7 +225,8 @@ class _CustomerTile extends ConsumerWidget {
                 Text(f.amount(main.balance.abs(), main.currency),
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: main.balance > Decimal.zero ? context.ajil.debt : context.ajil.paid)),
                 Text(
-                  owed.length > 1 ? '${Currency.of(main.currency).symbolAr} +${owed.length - 1}' : (main.balance < Decimal.zero ? '${Currency.of(main.currency).symbolAr} · له' : Currency.of(main.currency).symbolAr),
+                  (owed.length > 1 ? '${Currency.of(main.currency).symbolAr} +${owed.length - 1}' : (main.balance < Decimal.zero ? '${Currency.of(main.currency).symbolAr} · له' : Currency.of(main.currency).symbolAr)) +
+                      (c.inOtherBranches ? ' · كل الفروع' : ''),
                   style: TextStyle(fontSize: 12, color: context.ajil.textMuted),
                 ),
               ],

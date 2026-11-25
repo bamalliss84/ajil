@@ -14,6 +14,8 @@ select set_config('request.jwt.claims', '', false);
 -- ---------------------------------------------------------------------
 select app.create_store('بقالة الريان', '777200001', 'عمر', '00000000-0000-0000-0000-0000000003a1', 'dev-I1') as s1 \gset
 select app.create_store('بقالة السلام', '777200002', 'فهد', '00000000-0000-0000-0000-0000000003b1', 'dev-I2') as s2 \gset
+-- هذا الملف يختبر الفروع المعزولة (الزبائن غير مشتركة). الوضع المشترك: shared_customers_test.sql
+update app.store_settings set shared_customers = false;
 select id as o1 from app.app_users where store_id = :'s1' and user_no = 1 \gset
 select id as o2 from app.app_users where store_id = :'s2' and user_no = 1 \gset
 select id as b1 from app.branches where store_id = :'s1' \gset

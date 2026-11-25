@@ -63,7 +63,7 @@ cd app && flutter pub get && flutter test && flutter run
 
 ## الحالة الحالية
 - ✅ المرحلة 0: التحليل والتصميم (8 شاشات)
-- ✅ المرحلة 1: قاعدة البيانات — 15 migrations و **188 اختباراً ناجحاً** (`supabase/tests/`، تُشغَّل داخل حاوية `supabase_db_ajil` لأن psql غير مثبت على Windows)، pg_cron مفعّل ومجدول
+- ✅ المرحلة 1: قاعدة البيانات — 16 migrations و **237 اختباراً ناجحاً** (`supabase/tests/`، تُشغَّل داخل حاوية `supabase_db_ajil` لأن psql غير مثبت على Windows)، pg_cron مفعّل ومجدول
 - ✅ تقوية العزل (migration 12 + `isolation_test.sql`): الوعد يتحقق من الزبون، `created_by` من التوكن، الموظف الموقوف يفقد الوصول فوراً، EXECUTE مسحوبة من public/anon (كل دالة جديدة في `app` تحتاج `revoke execute … from public, anon`)، `current_subscription` لبقالتي فقط، OTP والأكواد بـ `gen_random_bytes`
 - ✅ المرحلة 2.1: Edge Functions — send-otp, register-store, add-employee, reset-password, sync-push — مجرّبة محلياً بـ curl + 6 اختبارات للمنطق المشترك
 - ✅ المرحلة 2.2: `packages/ajil_core` — 49 اختباراً ناجحاً
@@ -79,6 +79,7 @@ cd app && flutter pub get && flutter test && flutter run
 - ✅ مظهران قابلان للتبديل **لكل مستخدم** (migration 14 + `theme_test.sql`): `app_users.theme` (`classic`|`ocean`) و`app.set_my_theme` (صف المستخدم الحالي فقط)، والكشف العام يتبع مظهر **المالك**. في Flutter: `AjilTheme` (ThemeExtension) عبر `context.ajil.<رمز>` — **ممنوع أي لون ثابت خارج `core/theme.dart`** (حتى ملفات PDF عبر `services/pdf_palette.dart`). `state/theme_controller.dart`: محلياً لكل `app_user_id` ويُطبَّق قبل أول إطار بدون نت، والتغيير بدون اتصال يُرفع بعد أول مزامنة ناجحة. الإعدادات ← «مظهر التطبيق». `web/admin` يدعم `?theme=ocean` وزر تبديل. **180 اختبار SQL**، `flutter test` 17/17 (وقتها)
 - ✅ الخط **Tajawal** في التطبيق والإدارة وملفات PDF (400/500/700، لا 600) — مُتحقَّق على محاكي Android
 - ✅ تشفير القاعدة المحلية بـ SQLCipher: مفتاح 256 بت للجهاز في التخزين الآمن، تحويل القاعدة القديمة في مكانها، ويرفض العمل بلا SQLCipher. **لا تُرجع `drift_flutter` أو `sqlite3_flutter_libs`**. `flutter test` 23 (+2 على الجوال فقط)، و`integration_test/db_encryption_test.dart` 5/5 على المحاكي
+- ✅ **الزبون في كل الفروع** (migration 16 + `shared_customers_test.sql`): إعداد `store_settings.shared_customers` (افتراضي نعم، `app.set_shared_customers` للمالك). `customers.branch_id` = فرع الإنشاء، الحركة في أي فرع، الإلغاء من فرع الأصل. الرصيد لكل **(زبون، فرع، عملة)**. الموظف يرى الزبائن وإجمالي كل فرع، والحركات لفروعه فقط (`app.can_see_branch_row`). في التطبيق: `LocalBranchBalances` (drift v3)، `CustomerWithBalance.others/totals`، بطاقة «كل الفروع»، وسقف الدين على الإجمالي. `flutter test` 26
 - ⏭️ التفاصيل والخطوات: `docs/NEXT_TASKS.md`
 
 حدّث هذا القسم و `docs/NEXT_TASKS.md` في نهاية كل جلسة عمل.

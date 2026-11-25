@@ -108,7 +108,21 @@ class LocalNotices extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [LocalCustomers, LocalTxs, LocalPromises, KeyValues, LocalNotices])
+/// رصيد الزبون في كل فرع كما يحسبه الخادم (customer_balances) — يُسحب مع المزامنة.
+/// يُستخدم لعرض «كل الفروع» فقط؛ رصيد الفرع الحالي يُحسب من حركاته المحلية.
+@DataClassName('BranchBalanceRow')
+class LocalBranchBalances extends Table {
+  TextColumn get customerId => text()();
+  TextColumn get branchId => text()();
+  TextColumn get currency => text()();
+  TextColumn get balance => text()();
+  IntColumn get serverSeq => integer()();
+
+  @override
+  Set<Column> get primaryKey => {customerId, branchId, currency};
+}
+
+@DriftDatabase(tables: [LocalCustomers, LocalTxs, LocalPromises, KeyValues, LocalNotices, LocalBranchBalances])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
@@ -119,7 +133,7 @@ class AppDatabase extends _$AppDatabase {
       AppDatabase(openStoreDatabase('ajil_${storeId.replaceAll('-', '').substring(0, 12)}', key: key));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -133,6 +147,11 @@ class AppDatabase extends _$AppDatabase {
           if (from < 2) {
             await m.createTable(localNotices);
             await customStatement('CREATE INDEX IF NOT EXISTS notice_customer ON local_notices (customer_id, sent_at)');
+          }
+          if (from < 3) {
+            // الزبون في كل الفروع: جدول أرصدة الفروع، وسحب كامل من جديد لجلب زبائن الفروع الأخرى
+            await m.createTable(localBranchBalances);
+            await customStatement("DELETE FROM key_values WHERE key LIKE 'cursor:%'");
           }
         },
       );

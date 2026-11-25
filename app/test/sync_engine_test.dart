@@ -21,6 +21,10 @@ class FakeServer {
   final rejectIds = <String>{};
   bool dropNextResponse = false; // يقبل الدفعة ثم «يضيع» الرد
   bool offline = false;
+  // الزبون في كل الفروع: أرصدة الفروع كما يحسبها الخادم، وأسماء الفروع، والإعداد
+  final balances = <BranchBalance>[];
+  Map<String, String> branches = {'b': 'الرئيسي'};
+  bool shared = true;
 
   Decimal signed(LedgerTx t) {
     if (t.kind == TxKind.voided) return -signed(txs[t.voidedId]!);
@@ -96,11 +100,20 @@ class FakeApi implements RemoteApi {
       ...server.promises.values.where((p) => p.serverSeq! > since).map((p) => (p.serverSeq!, p as Object)),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     final page = all.take(limit).toList();
+    if (page.isEmpty && server.balances.any((b) => b.serverSeq > since)) {
+      final last = server.balances.map((b) => b.serverSeq).reduce((a, b) => a > b ? a : b);
+      return PullPage(const [], const [], const [], last,
+          balances: server.balances.where((b) => b.serverSeq > since).toList(),
+          branches: server.branches, sharedCustomers: server.shared);
+    }
     return PullPage(
       page.map((e) => e.$2).whereType<Customer>().toList(),
       page.map((e) => e.$2).whereType<LedgerTx>().toList(),
       page.map((e) => e.$2).whereType<PaymentPromise>().toList(),
       page.isEmpty ? since : page.last.$1,
+      balances: server.balances.where((b) => b.serverSeq > since).toList(),
+      branches: server.branches,
+      sharedCustomers: server.shared,
     );
   }
 
@@ -131,19 +144,19 @@ class FakeApi implements RemoteApi {
   }
 }
 
-WorkSession session(String device, String letter) => WorkSession(
+WorkSession session(String device, String letter, {Branch branch = const Branch('b', 'B1', 'الرئيسي')}) => WorkSession(
       storeId: 's0000000-0000-0000-0000-000000000000', storeName: 'بقالة', storePhone: '777', appUserId: 'u', userNo: 1,
-      displayName: 'أحمد', isOwner: true, branch: const Branch('b', 'B1', 'الرئيسي'), deviceId: device, deviceLetter: letter,
+      displayName: 'أحمد', isOwner: true, branch: branch, deviceId: device, deviceLetter: letter,
       enabledCurrencies: const ['YER', 'SAR'], defaultCurrency: 'YER',
     );
 
 class Phone {
-  Phone(FakeServer server, String device, String letter)
+  Phone(FakeServer server, String device, String letter, {Branch branch = const Branch('b', 'B1', 'الرئيسي')})
       : db = AppDatabase(NativeDatabase.memory()),
-        w = session(device, letter) {
+        w = session(device, letter, branch: branch) {
     repo = LedgerRepository(db, w);
     api = FakeApi(server);
-    sync = SyncEngine(db: db, api: api, branchId: 'b', deviceId: device, storeId: w.storeId);
+    sync = SyncEngine(db: db, api: api, branchId: branch.id, deviceId: device, storeId: w.storeId);
   }
   final AppDatabase db;
   final WorkSession w;
@@ -297,5 +310,71 @@ void main() {
     final selB = await b.repo.selectForNotices(today, const NoticeFilter());
     expect(selB.recipients.map((r) => r.customer.name), ['فهد']);
     expect(selB.recentlySent, 1);
+  });
+
+  test('الزبون في كل الفروع: رصيده في الفروع الأخرى من الخادم والإجمالي، وزبائن الفروع الأخرى تظهر', () async {
+    final a = Phone(server, 'devA', 'A');
+    final c = await a.repo.addCustomer(name: 'عبدالله', currency: 'YER');
+    await a.repo.addTx(customerId: c.id, kind: TxKind.debt, amount: d('1000'), currency: 'YER');
+    await a.sync.syncNow();
+    // الخادم: رصيده في هذا الفرع (يُتجاهل — المحلي هو المرجع هنا) وفي فرع الديس
+    server.branches = {'b': 'الرئيسي', 'b2': 'الديس'};
+    server.balances
+      ..add(BranchBalance(c.id, 'b', 'YER', '1000', ++server.seq))
+      ..add(BranchBalance(c.id, 'b2', 'YER', '500', ++server.seq));
+    // زبون أُنشئ في الفرع الآخر
+    server.customers['c-b2'] = Customer(id: 'c-b2', storeId: a.w.storeId, branchId: 'b2', name: 'زبون الديس',
+        defaultCurrency: 'YER', updatedAt: DateTime.now(), serverSeq: ++server.seq);
+    await a.sync.syncNow();
+
+    final list = await a.repo.watchCustomers().first;
+    final x = list.firstWhere((e) => e.customer.id == c.id);
+    expect(x.balanceIn('YER'), d('1000'));
+    expect(x.others.single.branchName, 'الديس');
+    expect(x.totals['YER'], d('1500'));
+    expect(x.inOtherBranches, isTrue);
+    expect(list.map((e) => e.customer.name), contains('زبون الديس'));
+    expect((await a.repo.watchOtherBranches(c.id).first).single.balance, d('500'));
+
+    // تعديل زبون فرع آخر يُرفع
+    final other = list.firstWhere((e) => e.customer.id == 'c-b2').customer;
+    await a.repo.updateCustomer(Customer(id: other.id, storeId: other.storeId, branchId: other.branchId, name: 'زبون الديس',
+        phone: '777000999', defaultCurrency: 'YER', updatedAt: DateTime.now()));
+    await a.sync.syncNow();
+    expect(server.customers['c-b2']!.phone, '777000999');
+
+    // إيقاف المشاركة: كل فرع يرى زبائنه فقط ولا إجمالي
+    server.shared = false;
+    await a.sync.syncNow();
+    final isolated = await a.repo.watchCustomers().first;
+    expect(isolated.map((e) => e.customer.id), [c.id]);
+    expect(isolated.single.others, isEmpty);
+  });
+
+  test('تفعيل المشاركة بعد مزامنة سابقة: سحب كامل يجلب زبائن الفروع الأخرى', () async {
+    server.shared = false;
+    final a = Phone(server, 'devA', 'A');
+    final c = await a.repo.addCustomer(name: 'أول', currency: 'YER');
+    await a.sync.syncNow();
+    expect(await a.db.kvGet('cursor:b'), isNot('0'));
+    // زبون الفرع الآخر بمؤشر قديم (قبل مؤشر الجوال)، ثم يفعّل المالك المشاركة
+    server.customers['old'] = Customer(id: 'old', storeId: a.w.storeId, branchId: 'b2', name: 'قديم',
+        defaultCurrency: 'YER', updatedAt: DateTime.now(), serverSeq: 1);
+    server.shared = true;
+    await a.sync.syncNow();
+    final names = (await a.repo.watchCustomers().first).map((e) => e.customer.id).toSet();
+    expect(names, {c.id, 'old'});
+  });
+
+  test('حركات الزبون في الشاشة: هذا الفرع فقط حتى لو كانت حركات فرع آخر محفوظة على الجوال', () async {
+    final a = Phone(server, 'devA', 'A');
+    final c = await a.repo.addCustomer(name: 'مشترك', currency: 'YER');
+    await a.repo.addTx(customerId: c.id, kind: TxKind.debt, amount: d('100'), currency: 'YER');
+    await a.sync.syncNow();
+    final b2 = Phone(server, 'devB', 'B', branch: const Branch('b2', 'B2', 'الديس'));
+    await b2.sync.syncNow();
+    await b2.repo.addTx(customerId: c.id, kind: TxKind.debt, amount: d('40'), currency: 'YER');
+    expect((await b2.repo.watchTxs(c.id).first).single.amount, d('40'));
+    expect((await b2.balancesOf(c.id))['YER']!.balance, d('40'));
   });
 }

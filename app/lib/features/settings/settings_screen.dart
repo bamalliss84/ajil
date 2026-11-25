@@ -245,6 +245,8 @@ class SettingsScreen extends ConsumerWidget {
               child: const Text('حفظ العملات'),
             ),
             const Divider(height: 32),
+            const _SharedCustomersSwitch(),
+            const Divider(height: 32),
             const Text('إضافة فرع', style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             TextField(controller: branch, decoration: const InputDecoration(labelText: 'اسم الفرع')),
@@ -267,4 +269,51 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// المالك: الزبون يظهر في كل الفروع (رصيد لكل فرع + الإجمالي). يحتاج اتصالاً.
+/// الإيقاف يرفضه الخادم (shared_in_use) إذا كان لزبون حركات في أكثر من فرع.
+class _SharedCustomersSwitch extends ConsumerStatefulWidget {
+  const _SharedCustomersSwitch();
+  @override
+  ConsumerState<_SharedCustomersSwitch> createState() => _SharedCustomersSwitchState();
+}
+
+class _SharedCustomersSwitchState extends ConsumerState<_SharedCustomersSwitch> {
+  bool? _value;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.read(sessionProvider).repo?.sharedCustomers().then((v) {
+      if (mounted) setState(() => _value = v);
+    });
+  }
+
+  Future<void> _set(bool v) async {
+    final s = ref.read(sessionProvider);
+    setState(() => _busy = true);
+    try {
+      await s.api.setSharedCustomers(v);
+      if (!mounted) return;
+      setState(() => _value = v);
+      s.kick(); // المزامنة تلاحظ التغيير وتسحب من جديد
+      showOk(context, v ? 'الزبائن تظهر الآن في كل الفروع' : 'كل فرع يرى زبائنه فقط');
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('الزبون في كل الفروع', style: TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text('يُسجَّل على الزبون في أي فرع، ويظهر رصيده في كل فرع والإجمالي. الموظف يرى إجمالي الفروع الأخرى فقط',
+            style: TextStyle(fontSize: 12.5, color: context.ajil.textMuted)),
+        value: _value ?? true,
+        onChanged: _value == null || _busy ? null : _set,
+      );
 }

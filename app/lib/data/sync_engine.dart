@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:ajil_core/ajil_core.dart';
 import 'package:decimal/decimal.dart';
@@ -42,6 +43,10 @@ class SyncEngine {
 
   String get _cursorKey => 'cursor:$branchId';
 
+  /// يحفظها السحب: إعداد المشاركة ('true'|'false') وأسماء الفروع (JSON {id: name})
+  static const sharedCustomersKey = 'shared_customers';
+  static const branchNamesKey = 'branch_names';
+
   Future<SyncReport> syncNow({bool verify = false}) async {
     if (_running) return const SyncReport();
     _running = true;
@@ -66,10 +71,9 @@ class SyncEngine {
     }
   }
 
+  /// كل زبون معدّل محلياً: قد يكون من فرع آخر (الزبون في كل الفروع)
   Future<void> _pushCustomers() async {
-    final dirty = await (db.select(db.localCustomers)
-          ..where((c) => c.dirty.equals(true) & c.branchId.equals(branchId)))
-        .get();
+    final dirty = await (db.select(db.localCustomers)..where((c) => c.dirty.equals(true))).get();
     for (final row in dirty) {
       await api.saveCustomer(row.toModel(), isNew: row.serverSeq == null);
       await (db.update(db.localCustomers)..where((c) => c.id.equals(row.id)))
@@ -154,8 +158,23 @@ class SyncEngine {
     var total = 0;
     while (true) {
       final page = await api.pull(branchId, since);
+      // إعداد المشاركة تغيّر: زبائن الفروع الأخرى لم تُسحب بالمؤشر القديم ← سحب كامل
+      if (page.sharedCustomers != null) {
+        final was = await db.kvGet(sharedCustomersKey);
+        await db.kvSet(sharedCustomersKey, '${page.sharedCustomers}');
+        if (was != null && was != '${page.sharedCustomers}' && since > 0) {
+          since = 0;
+          await db.kvSet(_cursorKey, '0');
+          continue;
+        }
+      }
+      if (page.branches != null) await db.kvSet(branchNamesKey, jsonEncode(page.branches));
       if (page.isEmpty) break;
       await db.transaction(() async {
+        for (final b in page.balances) {
+          await db.into(db.localBranchBalances).insertOnConflictUpdate(LocalBranchBalancesCompanion.insert(
+              customerId: b.customerId, branchId: b.branchId, currency: b.currency, balance: b.balance, serverSeq: b.serverSeq));
+        }
         for (final c in page.customers) {
           final local = await (db.select(db.localCustomers)..where((t) => t.id.equals(c.id))).getSingleOrNull();
           // تعديل محلي لم يُرفع بعد يبقى (الأحدث يفوز عند رفعه)
@@ -171,7 +190,7 @@ class SyncEngine {
           await db.into(db.localPromises).insertOnConflictUpdate(p.toCompanion(dirty: false));
         }
       });
-      total += page.customers.length + page.transactions.length + page.promises.length;
+      total += page.customers.length + page.transactions.length + page.promises.length + page.balances.length;
       if (page.maxSeq <= since) break;
       since = page.maxSeq;
       await db.kvSet(_cursorKey, '$since');

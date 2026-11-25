@@ -56,7 +56,7 @@ class Whatsapp {
     final link = tpl.contains('{الرابط}') ? await StatementLinks.linkFor(ctl, c.customer.id) : null;
     await send(
       phone,
-      fill(tpl, name: c.customer.name, store: s.storeName, amount: balancesText(f, c.balances), link: link),
+      fill(tpl, name: c.customer.name, store: s.storeName, amount: balancesText(f, c.totalBalances), link: link),
     );
   }
 }

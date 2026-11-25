@@ -22,13 +22,42 @@ class PushResponse {
   const PushResponse(this.results, this.gaps);
 }
 
+/// رصيد زبون في فرع بعملة كما يحسبه الخادم
+class BranchBalance {
+  final String customerId;
+  final String branchId;
+  final String currency;
+  final String balance;
+  final int serverSeq;
+  const BranchBalance(this.customerId, this.branchId, this.currency, this.balance, this.serverSeq);
+
+  factory BranchBalance.fromJson(Map<String, dynamic> j) => BranchBalance(
+        j['customer_id'] as String,
+        j['branch_id'] as String,
+        j['currency'] as String,
+        '${j['balance']}',
+        (j['server_seq'] as num).toInt(),
+      );
+}
+
 class PullPage {
   final List<Customer> customers;
   final List<LedgerTx> transactions;
   final List<PaymentPromise> promises;
   final int maxSeq;
-  const PullPage(this.customers, this.transactions, this.promises, this.maxSeq);
-  bool get isEmpty => customers.isEmpty && transactions.isEmpty && promises.isEmpty;
+
+  /// رصيد الزبائن في كل فرع (الزبون في كل الفروع)
+  final List<BranchBalance> balances;
+
+  /// أسماء فروع البقالة {id: name} — null من خادم قديم
+  final Map<String, String>? branches;
+
+  /// إعداد البقالة: الزبائن مشتركة بين الفروع — null من خادم قديم
+  final bool? sharedCustomers;
+
+  const PullPage(this.customers, this.transactions, this.promises, this.maxSeq,
+      {this.balances = const [], this.branches, this.sharedCustomers});
+  bool get isEmpty => customers.isEmpty && transactions.isEmpty && promises.isEmpty && balances.isEmpty;
 }
 
 class Fingerprint {
@@ -248,6 +277,11 @@ class SupabaseRemoteApi implements RemoteApi {
         (r['transactions'] as List).map((j) => LedgerTx.fromJson(j)).toList(),
         (r['promises'] as List).map((j) => PaymentPromise.fromJson(j)).toList(),
         (r['max_seq'] as num).toInt(),
+        balances: ((r['balances'] as List?) ?? const []).map((j) => BranchBalance.fromJson(j)).toList(),
+        branches: r['branches'] == null
+            ? null
+            : {for (final b in (r['branches'] as List).cast<Map<String, dynamic>>()) b['id'] as String: b['name'] as String},
+        sharedCustomers: r['shared_customers'] as bool?,
       );
     } catch (e) {
       _rethrow(e);
@@ -351,6 +385,15 @@ class SupabaseRemoteApi implements RemoteApi {
     }
   }
 
+  /// المالك: الزبون يظهر في كل الفروع (يرفض الإيقاف بـ shared_in_use إذا استُخدم)
+  Future<bool> setSharedCustomers(bool shared) async {
+    try {
+      return await _rpc<bool>('set_shared_customers', {'p_shared': shared});
+    } catch (e) {
+      _rethrow(e);
+    }
+  }
+
   Future<Branch> addBranch(String name) async {
     try {
       return Branch.fromJson(await _rpc<Map<String, dynamic>>('add_branch', {'p_name': name}));
@@ -368,10 +411,22 @@ class SupabaseRemoteApi implements RemoteApi {
     }
   }
 
-  /// قناة Realtime: أي حركة جديدة في الفرع ← مزامنة فورية
-  RealtimeChannel subscribeBranch(String branchId, void Function() onChange) {
+  /// قناة Realtime: أي حركة جديدة في الفرع ← مزامنة فورية،
+  /// وتغيّر رصيد/زبون في أي فرع من البقالة (الزبون في كل الفروع)
+  RealtimeChannel subscribeBranch(String branchId, void Function() onChange, {String? storeId}) {
     final ch = client.channel('branch:$branchId');
-    for (final table in const ['transactions', 'customers', 'promises']) {
+    if (storeId != null) {
+      for (final table in const ['customer_balances', 'customers']) {
+        ch.onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'app',
+          table: table,
+          filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'store_id', value: storeId),
+          callback: (_) => onChange(),
+        );
+      }
+    }
+    for (final table in [if (storeId == null) 'customers', 'transactions', 'promises']) {
       ch.onPostgresChanges(
         event: PostgresChangeEvent.all,
         schema: 'app',

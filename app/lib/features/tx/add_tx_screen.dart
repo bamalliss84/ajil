@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' as intl;
 
 import '../../core/theme.dart';
+import '../../data/repository.dart';
 import '../../state/providers.dart';
 import '../../widgets/common.dart';
 
@@ -58,12 +59,16 @@ class _AddTxScreenState extends ConsumerState<AddTxScreen> {
     final cur = _currency ?? c.defaultCurrency;
     final applied = _applied(Currency.of(cur));
     if (applied == null || applied <= Decimal.zero) return showError(context, 'x: أدخل المبلغ${_fx ? ' والسعر' : ''}');
-    if (_isDebt && Ledger.exceedsLimit(c, balances, applied, cur)) {
+    // السقف على الرصيد الكلي: هذا الفرع + الفروع الأخرى حسب آخر مزامنة
+    final others = ref.read(otherBranchesProvider(c.id)).valueOrNull ?? const <OtherBranchBalance>[];
+    final total = CustomerWithBalance(c, balances, false, null, others: others).totalBalances;
+    if (_isDebt && Ledger.exceedsLimit(c, total, applied, cur)) {
       final go = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('تجاوز سقف الدين'),
-          content: Text('هذا الدين يتجاوز السقف المحدد لـ ${c.name}. هل تريد المتابعة؟'),
+          content: Text('هذا الدين يتجاوز السقف المحدد لـ ${c.name}'
+              '${others.isEmpty ? '' : ' (الرصيد الكلي في كل الفروع حسب آخر مزامنة)'}. هل تريد المتابعة؟'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('متابعة')),
@@ -101,6 +106,7 @@ class _AddTxScreenState extends ConsumerState<AddTxScreen> {
     final w = ref.watch(sessionProvider).session!;
     final c = ref.watch(customerProvider(widget.customerId)).valueOrNull;
     final txs = ref.watch(customerTxsProvider(widget.customerId)).valueOrNull ?? const [];
+    ref.watch(otherBranchesProvider(widget.customerId)); // لسقف الدين على الرصيد الكلي عند الحفظ
     final f = ref.watch(moneyFormatProvider);
     if (c == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
 

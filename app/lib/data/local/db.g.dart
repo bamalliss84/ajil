@@ -3041,6 +3041,322 @@ class LocalNoticesCompanion extends UpdateCompanion<NoticeRow> {
   }
 }
 
+class $LocalBranchBalancesTable extends LocalBranchBalances
+    with TableInfo<$LocalBranchBalancesTable, BranchBalanceRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalBranchBalancesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _customerIdMeta =
+      const VerificationMeta('customerId');
+  @override
+  late final GeneratedColumn<String> customerId = GeneratedColumn<String>(
+      'customer_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _branchIdMeta =
+      const VerificationMeta('branchId');
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+      'branch_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _currencyMeta =
+      const VerificationMeta('currency');
+  @override
+  late final GeneratedColumn<String> currency = GeneratedColumn<String>(
+      'currency', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _balanceMeta =
+      const VerificationMeta('balance');
+  @override
+  late final GeneratedColumn<String> balance = GeneratedColumn<String>(
+      'balance', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _serverSeqMeta =
+      const VerificationMeta('serverSeq');
+  @override
+  late final GeneratedColumn<int> serverSeq = GeneratedColumn<int>(
+      'server_seq', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns =>
+      [customerId, branchId, currency, balance, serverSeq];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_branch_balances';
+  @override
+  VerificationContext validateIntegrity(Insertable<BranchBalanceRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('customer_id')) {
+      context.handle(
+          _customerIdMeta,
+          customerId.isAcceptableOrUnknown(
+              data['customer_id']!, _customerIdMeta));
+    } else if (isInserting) {
+      context.missing(_customerIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(_branchIdMeta,
+          branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta));
+    } else if (isInserting) {
+      context.missing(_branchIdMeta);
+    }
+    if (data.containsKey('currency')) {
+      context.handle(_currencyMeta,
+          currency.isAcceptableOrUnknown(data['currency']!, _currencyMeta));
+    } else if (isInserting) {
+      context.missing(_currencyMeta);
+    }
+    if (data.containsKey('balance')) {
+      context.handle(_balanceMeta,
+          balance.isAcceptableOrUnknown(data['balance']!, _balanceMeta));
+    } else if (isInserting) {
+      context.missing(_balanceMeta);
+    }
+    if (data.containsKey('server_seq')) {
+      context.handle(_serverSeqMeta,
+          serverSeq.isAcceptableOrUnknown(data['server_seq']!, _serverSeqMeta));
+    } else if (isInserting) {
+      context.missing(_serverSeqMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {customerId, branchId, currency};
+  @override
+  BranchBalanceRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BranchBalanceRow(
+      customerId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}customer_id'])!,
+      branchId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}branch_id'])!,
+      currency: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}currency'])!,
+      balance: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}balance'])!,
+      serverSeq: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}server_seq'])!,
+    );
+  }
+
+  @override
+  $LocalBranchBalancesTable createAlias(String alias) {
+    return $LocalBranchBalancesTable(attachedDatabase, alias);
+  }
+}
+
+class BranchBalanceRow extends DataClass
+    implements Insertable<BranchBalanceRow> {
+  final String customerId;
+  final String branchId;
+  final String currency;
+  final String balance;
+  final int serverSeq;
+  const BranchBalanceRow(
+      {required this.customerId,
+      required this.branchId,
+      required this.currency,
+      required this.balance,
+      required this.serverSeq});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['customer_id'] = Variable<String>(customerId);
+    map['branch_id'] = Variable<String>(branchId);
+    map['currency'] = Variable<String>(currency);
+    map['balance'] = Variable<String>(balance);
+    map['server_seq'] = Variable<int>(serverSeq);
+    return map;
+  }
+
+  LocalBranchBalancesCompanion toCompanion(bool nullToAbsent) {
+    return LocalBranchBalancesCompanion(
+      customerId: Value(customerId),
+      branchId: Value(branchId),
+      currency: Value(currency),
+      balance: Value(balance),
+      serverSeq: Value(serverSeq),
+    );
+  }
+
+  factory BranchBalanceRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BranchBalanceRow(
+      customerId: serializer.fromJson<String>(json['customerId']),
+      branchId: serializer.fromJson<String>(json['branchId']),
+      currency: serializer.fromJson<String>(json['currency']),
+      balance: serializer.fromJson<String>(json['balance']),
+      serverSeq: serializer.fromJson<int>(json['serverSeq']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'customerId': serializer.toJson<String>(customerId),
+      'branchId': serializer.toJson<String>(branchId),
+      'currency': serializer.toJson<String>(currency),
+      'balance': serializer.toJson<String>(balance),
+      'serverSeq': serializer.toJson<int>(serverSeq),
+    };
+  }
+
+  BranchBalanceRow copyWith(
+          {String? customerId,
+          String? branchId,
+          String? currency,
+          String? balance,
+          int? serverSeq}) =>
+      BranchBalanceRow(
+        customerId: customerId ?? this.customerId,
+        branchId: branchId ?? this.branchId,
+        currency: currency ?? this.currency,
+        balance: balance ?? this.balance,
+        serverSeq: serverSeq ?? this.serverSeq,
+      );
+  BranchBalanceRow copyWithCompanion(LocalBranchBalancesCompanion data) {
+    return BranchBalanceRow(
+      customerId:
+          data.customerId.present ? data.customerId.value : this.customerId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
+      currency: data.currency.present ? data.currency.value : this.currency,
+      balance: data.balance.present ? data.balance.value : this.balance,
+      serverSeq: data.serverSeq.present ? data.serverSeq.value : this.serverSeq,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BranchBalanceRow(')
+          ..write('customerId: $customerId, ')
+          ..write('branchId: $branchId, ')
+          ..write('currency: $currency, ')
+          ..write('balance: $balance, ')
+          ..write('serverSeq: $serverSeq')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(customerId, branchId, currency, balance, serverSeq);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BranchBalanceRow &&
+          other.customerId == this.customerId &&
+          other.branchId == this.branchId &&
+          other.currency == this.currency &&
+          other.balance == this.balance &&
+          other.serverSeq == this.serverSeq);
+}
+
+class LocalBranchBalancesCompanion extends UpdateCompanion<BranchBalanceRow> {
+  final Value<String> customerId;
+  final Value<String> branchId;
+  final Value<String> currency;
+  final Value<String> balance;
+  final Value<int> serverSeq;
+  final Value<int> rowid;
+  const LocalBranchBalancesCompanion({
+    this.customerId = const Value.absent(),
+    this.branchId = const Value.absent(),
+    this.currency = const Value.absent(),
+    this.balance = const Value.absent(),
+    this.serverSeq = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalBranchBalancesCompanion.insert({
+    required String customerId,
+    required String branchId,
+    required String currency,
+    required String balance,
+    required int serverSeq,
+    this.rowid = const Value.absent(),
+  })  : customerId = Value(customerId),
+        branchId = Value(branchId),
+        currency = Value(currency),
+        balance = Value(balance),
+        serverSeq = Value(serverSeq);
+  static Insertable<BranchBalanceRow> custom({
+    Expression<String>? customerId,
+    Expression<String>? branchId,
+    Expression<String>? currency,
+    Expression<String>? balance,
+    Expression<int>? serverSeq,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (customerId != null) 'customer_id': customerId,
+      if (branchId != null) 'branch_id': branchId,
+      if (currency != null) 'currency': currency,
+      if (balance != null) 'balance': balance,
+      if (serverSeq != null) 'server_seq': serverSeq,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalBranchBalancesCompanion copyWith(
+      {Value<String>? customerId,
+      Value<String>? branchId,
+      Value<String>? currency,
+      Value<String>? balance,
+      Value<int>? serverSeq,
+      Value<int>? rowid}) {
+    return LocalBranchBalancesCompanion(
+      customerId: customerId ?? this.customerId,
+      branchId: branchId ?? this.branchId,
+      currency: currency ?? this.currency,
+      balance: balance ?? this.balance,
+      serverSeq: serverSeq ?? this.serverSeq,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (customerId.present) {
+      map['customer_id'] = Variable<String>(customerId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
+    }
+    if (currency.present) {
+      map['currency'] = Variable<String>(currency.value);
+    }
+    if (balance.present) {
+      map['balance'] = Variable<String>(balance.value);
+    }
+    if (serverSeq.present) {
+      map['server_seq'] = Variable<int>(serverSeq.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalBranchBalancesCompanion(')
+          ..write('customerId: $customerId, ')
+          ..write('branchId: $branchId, ')
+          ..write('currency: $currency, ')
+          ..write('balance: $balance, ')
+          ..write('serverSeq: $serverSeq, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3049,12 +3365,20 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $LocalPromisesTable localPromises = $LocalPromisesTable(this);
   late final $KeyValuesTable keyValues = $KeyValuesTable(this);
   late final $LocalNoticesTable localNotices = $LocalNoticesTable(this);
+  late final $LocalBranchBalancesTable localBranchBalances =
+      $LocalBranchBalancesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
-  List<DatabaseSchemaEntity> get allSchemaEntities =>
-      [localCustomers, localTxs, localPromises, keyValues, localNotices];
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+        localCustomers,
+        localTxs,
+        localPromises,
+        keyValues,
+        localNotices,
+        localBranchBalances
+      ];
 }
 
 typedef $$LocalCustomersTableCreateCompanionBuilder = LocalCustomersCompanion
@@ -4454,6 +4778,182 @@ typedef $$LocalNoticesTableProcessedTableManager = ProcessedTableManager<
     (NoticeRow, BaseReferences<_$AppDatabase, $LocalNoticesTable, NoticeRow>),
     NoticeRow,
     PrefetchHooks Function()>;
+typedef $$LocalBranchBalancesTableCreateCompanionBuilder
+    = LocalBranchBalancesCompanion Function({
+  required String customerId,
+  required String branchId,
+  required String currency,
+  required String balance,
+  required int serverSeq,
+  Value<int> rowid,
+});
+typedef $$LocalBranchBalancesTableUpdateCompanionBuilder
+    = LocalBranchBalancesCompanion Function({
+  Value<String> customerId,
+  Value<String> branchId,
+  Value<String> currency,
+  Value<String> balance,
+  Value<int> serverSeq,
+  Value<int> rowid,
+});
+
+class $$LocalBranchBalancesTableFilterComposer
+    extends Composer<_$AppDatabase, $LocalBranchBalancesTable> {
+  $$LocalBranchBalancesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get customerId => $composableBuilder(
+      column: $table.customerId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get branchId => $composableBuilder(
+      column: $table.branchId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get currency => $composableBuilder(
+      column: $table.currency, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get balance => $composableBuilder(
+      column: $table.balance, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get serverSeq => $composableBuilder(
+      column: $table.serverSeq, builder: (column) => ColumnFilters(column));
+}
+
+class $$LocalBranchBalancesTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocalBranchBalancesTable> {
+  $$LocalBranchBalancesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get customerId => $composableBuilder(
+      column: $table.customerId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get branchId => $composableBuilder(
+      column: $table.branchId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get currency => $composableBuilder(
+      column: $table.currency, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get balance => $composableBuilder(
+      column: $table.balance, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get serverSeq => $composableBuilder(
+      column: $table.serverSeq, builder: (column) => ColumnOrderings(column));
+}
+
+class $$LocalBranchBalancesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocalBranchBalancesTable> {
+  $$LocalBranchBalancesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get customerId => $composableBuilder(
+      column: $table.customerId, builder: (column) => column);
+
+  GeneratedColumn<String> get branchId =>
+      $composableBuilder(column: $table.branchId, builder: (column) => column);
+
+  GeneratedColumn<String> get currency =>
+      $composableBuilder(column: $table.currency, builder: (column) => column);
+
+  GeneratedColumn<String> get balance =>
+      $composableBuilder(column: $table.balance, builder: (column) => column);
+
+  GeneratedColumn<int> get serverSeq =>
+      $composableBuilder(column: $table.serverSeq, builder: (column) => column);
+}
+
+class $$LocalBranchBalancesTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $LocalBranchBalancesTable,
+    BranchBalanceRow,
+    $$LocalBranchBalancesTableFilterComposer,
+    $$LocalBranchBalancesTableOrderingComposer,
+    $$LocalBranchBalancesTableAnnotationComposer,
+    $$LocalBranchBalancesTableCreateCompanionBuilder,
+    $$LocalBranchBalancesTableUpdateCompanionBuilder,
+    (
+      BranchBalanceRow,
+      BaseReferences<_$AppDatabase, $LocalBranchBalancesTable, BranchBalanceRow>
+    ),
+    BranchBalanceRow,
+    PrefetchHooks Function()> {
+  $$LocalBranchBalancesTableTableManager(
+      _$AppDatabase db, $LocalBranchBalancesTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalBranchBalancesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalBranchBalancesTableOrderingComposer(
+                  $db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LocalBranchBalancesTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> customerId = const Value.absent(),
+            Value<String> branchId = const Value.absent(),
+            Value<String> currency = const Value.absent(),
+            Value<String> balance = const Value.absent(),
+            Value<int> serverSeq = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              LocalBranchBalancesCompanion(
+            customerId: customerId,
+            branchId: branchId,
+            currency: currency,
+            balance: balance,
+            serverSeq: serverSeq,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String customerId,
+            required String branchId,
+            required String currency,
+            required String balance,
+            required int serverSeq,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              LocalBranchBalancesCompanion.insert(
+            customerId: customerId,
+            branchId: branchId,
+            currency: currency,
+            balance: balance,
+            serverSeq: serverSeq,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$LocalBranchBalancesTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $LocalBranchBalancesTable,
+    BranchBalanceRow,
+    $$LocalBranchBalancesTableFilterComposer,
+    $$LocalBranchBalancesTableOrderingComposer,
+    $$LocalBranchBalancesTableAnnotationComposer,
+    $$LocalBranchBalancesTableCreateCompanionBuilder,
+    $$LocalBranchBalancesTableUpdateCompanionBuilder,
+    (
+      BranchBalanceRow,
+      BaseReferences<_$AppDatabase, $LocalBranchBalancesTable, BranchBalanceRow>
+    ),
+    BranchBalanceRow,
+    PrefetchHooks Function()>;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -4468,4 +4968,6 @@ class $AppDatabaseManager {
       $$KeyValuesTableTableManager(_db, _db.keyValues);
   $$LocalNoticesTableTableManager get localNotices =>
       $$LocalNoticesTableTableManager(_db, _db.localNotices);
+  $$LocalBranchBalancesTableTableManager get localBranchBalances =>
+      $$LocalBranchBalancesTableTableManager(_db, _db.localBranchBalances);
 }
