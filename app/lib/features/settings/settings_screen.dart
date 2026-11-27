@@ -83,11 +83,18 @@ class SettingsScreen extends ConsumerWidget {
             _tile(
                 context,
                 Icons.add_to_drive_rounded,
-                s.driveEmail == null ? 'ربط Google Drive (نسخة يومية تلقائية)' : 'Google Drive: ${s.driveEmail}',
+                s.driveEmail == null
+                    ? 'ربط Google Drive (نسخة يومية تلقائية)'
+                    : s.driveNeedsReconnect
+                        ? 'Google Drive متوقف — اضغط لربطه من جديد'
+                        : 'Google Drive: ${s.driveEmail}',
                 () => driveUi(context, ref),
-                trailing: s.driveEmail == null || s.lastDriveAt == null
-                    ? null
-                    : intl.DateFormat('d MMM، h:mm a', 'ar').format(s.lastDriveAt!.toLocal())),
+                color: s.driveNeedsReconnect ? context.ajil.debt : null,
+                trailing: s.driveNeedsReconnect
+                    ? 'اربطه'
+                    : s.driveEmail == null || s.lastDriveAt == null
+                        ? null
+                        : intl.DateFormat('d MMM، h:mm a', 'ar').format(s.lastDriveAt!.toLocal())),
           ]),
         if (w.isOwner && !w.local)
           _group(context, [

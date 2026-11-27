@@ -18,7 +18,7 @@ String backupFileName(BackupMeta m) => LocalBackup.fileName(m);
 Future<void> backupNowUi(BuildContext context, WidgetRef ref) async {
   final s = ref.read(sessionProvider);
   final progress = ValueNotifier<_Progress>(_Progress(BackupStep.prepare, null));
-  final withDrive = s.driveEmail != null;
+  final withDrive = s.driveEmail != null && !s.driveNeedsReconnect;
   unawaited(showDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -64,7 +64,21 @@ Future<void> backupNowUi(BuildContext context, WidgetRef ref) async {
 /// ربط Google Drive أو فكّه (الإعدادات)
 Future<void> driveUi(BuildContext context, WidgetRef ref) async {
   final s = ref.read(sessionProvider);
-  if (s.driveEmail != null) {
+  if (s.driveEmail != null && s.driveNeedsReconnect) {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('اربط Google Drive من جديد'),
+        content: Text('توقف الحفظ في Drive على هذا الجوال (بعد الاسترجاع أو مسح بيانات التطبيق). '
+            'اختر الحساب ${s.driveEmail} وضع علامة ✓ بجانب Google Drive.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لاحقاً')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ربط')),
+        ],
+      ),
+    );
+    if (go != true || !context.mounted) return;
+  } else if (s.driveEmail != null) {
     final off = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(

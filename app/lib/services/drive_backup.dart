@@ -32,6 +32,21 @@ class DriveBackup {
 
   Future<DateTime?> lastUploadAt() async => DateTime.tryParse(await db.kvGet(_kLast) ?? '');
 
+  /// هل ما زال دخول Google قائماً لهذا التطبيق؟ (يضيع بمسح بيانات التطبيق أو الاسترجاع على جوال آخر)
+  /// true = قائم، false = يحتاج ربطاً من جديد، null = لا نعرف الآن (لا نت أو خطأ مؤقت)
+  Future<bool?> stillSignedIn() async {
+    if (await connectedEmail() == null) return null;
+    if (_gsi.currentUser != null) return true;
+    try {
+      return await _gsi.signInSilently(reAuthenticate: false) != null;
+    } on PlatformException catch (e) {
+      // sign_in_required = لا دخول محفوظ (مسح البيانات)؛ غير ذلك (لا نت، خطأ مؤقت) لا نحكم
+      return e.code == 'sign_in_required' || e.code == 'sign_in_failed' && _map(e).code != 'offline' ? false : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// يختار المستخدم حساب Google ويوافق على الصلاحية ← البريد المربوط
   Future<String> connect() async {
     GoogleSignInAccount? acct;

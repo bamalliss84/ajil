@@ -96,6 +96,9 @@ class SessionController extends ChangeNotifier {
   DriveBackup? drive;
   String? driveEmail;
   DateTime? lastDriveAt;
+
+  /// البريد مسجّل لكن دخول Google ضاع (مسح البيانات، الاسترجاع): لا رفع لـ Drive حتى يُربط من جديد
+  bool driveNeedsReconnect = false;
   DateTime? lastBackupAt;
   bool _backupRunning = false;
 
@@ -206,6 +209,8 @@ class SessionController extends ChangeNotifier {
     drive = DriveBackup(db!);
     driveEmail = await drive!.connectedEmail();
     lastDriveAt = await drive!.lastUploadAt();
+    driveNeedsReconnect = false;
+    unawaited(_checkDrive());
     await _touchClock();
     // نسخة يومية على الخادم عند توفر النت (بصمت، بعد فتح التطبيق بقليل)
     Future.delayed(const Duration(seconds: 15), () => autoBackup());
@@ -358,7 +363,7 @@ class SessionController extends ChangeNotifier {
     }
     var driveUploaded = false;
     Object? driveError;
-    if (toDrive && drive != null && driveEmail != null) {
+    if (toDrive && drive != null && driveEmail != null && !driveNeedsReconnect) {
       onProgress?.call(BackupStep.drive, 0);
       try {
         await drive!.upload(LocalBackup.fileName(r.meta), r.file, onProgress: (f) => onProgress?.call(BackupStep.drive, f));
@@ -366,6 +371,7 @@ class SessionController extends ChangeNotifier {
         driveUploaded = true;
       } catch (e) {
         driveError = e;
+        if (AjilError.parse(e).code == 'drive_signed_out') driveNeedsReconnect = true;
       }
     }
     onProgress?.call(BackupStep.done, 1);
@@ -386,6 +392,7 @@ class SessionController extends ChangeNotifier {
     if (d == null) throw const AjilError('x', 'لا توجد بقالة على هذا الجوال');
     final email = await d.connect();
     driveEmail = email;
+    driveNeedsReconnect = false;
     if (local?.googleEmail?.toLowerCase() != email.toLowerCase()) await setGoogleEmail(email);
     notifyListeners();
     return email;
@@ -394,7 +401,18 @@ class SessionController extends ChangeNotifier {
   Future<void> disconnectDrive() async {
     await drive?.disconnect();
     driveEmail = null;
+    driveNeedsReconnect = false;
     notifyListeners();
+  }
+
+  Future<void> _checkDrive() async {
+    final d = drive;
+    if (d == null || driveEmail == null) return;
+    final ok = await d.stillSignedIn();
+    if (ok == false && drive == d && !driveNeedsReconnect) {
+      driveNeedsReconnect = true;
+      notifyListeners();
+    }
   }
 
   /// نسخة يومية تلقائية على الخادم (لا شيء إن لم يتوفر النت)
@@ -403,7 +421,7 @@ class SessionController extends ChangeNotifier {
     if (!isLocal || b == null || _backupRunning) return;
     bool due(DateTime? last) => last == null || DateTime.now().difference(last) >= const Duration(hours: 20);
     final toServer = due(await b.lastUploadAt());
-    final toDrive = driveEmail != null && due(lastDriveAt);
+    final toDrive = driveEmail != null && !driveNeedsReconnect && due(lastDriveAt);
     if (!toServer && !toDrive) return;
     _backupRunning = true;
     try {
