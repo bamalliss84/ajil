@@ -47,6 +47,14 @@ class ThemeController extends ChangeNotifier {
     _apply(AjilTheme.byId(id));
   }
 
+  /// مظهر جاء مع نسخة احتياطية مسترجعة (الباقة المحلية): يُحفظ للمستخدم بلا رفع للخادم
+  Future<void> restore(String userId, String? id) async {
+    if (id == null || id.isEmpty) return;
+    try {
+      await storage.write(key: _kTheme(userId), value: AjilTheme.byId(id).id);
+    } catch (_) {}
+  }
+
   /// قيمة app_users.theme القادمة من الخادم
   Future<void> adoptServer(String userId, String? serverTheme) async {
     if (serverTheme == null) return;

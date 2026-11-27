@@ -117,7 +117,13 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
     await _run(() async {
       final s = ref.read(sessionProvider);
       final file = await s.api.restoreDownload(_token!, _selected!);
-      await s.restoreLocal(token: _token!, file: file, key: store['backup_key'] as String, password: step.password);
+      await s.restoreLocal(
+          token: _token!,
+          file: file,
+          key: store['backup_key'] as String,
+          password: step.password,
+          fromServer: true,
+        );
     });
   }
 

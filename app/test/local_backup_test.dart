@@ -83,4 +83,35 @@ void main() {
         throwsA(isA<AjilError>().having((e) => e.code, 'code', 'backup_key_wrong')));
     await db.close();
   });
+
+  test('المظهر ينتقل مع النسخة، و«آخر نسخة/رفع» بعد الاسترجاع = وقت النسخة', () async {
+    const storage = FlutterSecureStorage();
+    final db = AppDatabase(NativeDatabase.memory());
+    await db.kvSet(LocalBackup.lastBackupKey, '2026-11-20T10:41:00.000Z');
+    await db.kvSet(LocalBackup.lastUploadKey, '2026-11-20T10:41:00.000Z');
+    await db.kvSet(LocalBackup.ownerThemeKey, 'classic'); // قيمة قديمة يغلبها الحالي
+    final backup = LocalBackup(db, storage);
+    final r = await backup.create(profile, deviceLabel: 'x', extraKv: {LocalBackup.ownerThemeKey: 'ocean'});
+    final decoded = LocalBackup.decode(r.file, await backup.key(profile.storeId));
+
+    final fresh = AppDatabase(NativeDatabase.memory());
+    await LocalBackup.writeInto(fresh, decoded.payload);
+    expect(await fresh.kvGet(LocalBackup.ownerThemeKey), 'ocean');
+    expect(await fresh.kvGet(LocalBackup.lastBackupKey), '2026-11-20T10:41:00.000Z', reason: 'الوقت القديم داخل النسخة');
+
+    await LocalBackup.stampRestored(fresh, decoded.meta, fromServer: true);
+    final at = decoded.meta.createdAt.toUtc().toIso8601String();
+    expect(await fresh.kvGet(LocalBackup.lastBackupKey), at);
+    expect(await fresh.kvGet(LocalBackup.lastUploadKey), at);
+
+    // من ملف: «آخر رفع» لا يتغير (لا نعرف أن الخادم عنده هذه النسخة)
+    final fromFile = AppDatabase(NativeDatabase.memory());
+    await LocalBackup.writeInto(fromFile, decoded.payload);
+    await LocalBackup.stampRestored(fromFile, decoded.meta, fromServer: false);
+    expect(await fromFile.kvGet(LocalBackup.lastBackupKey), at);
+    expect(await fromFile.kvGet(LocalBackup.lastUploadKey), '2026-11-20T10:41:00.000Z');
+    await db.close();
+    await fresh.close();
+    await fromFile.close();
+  });
 }

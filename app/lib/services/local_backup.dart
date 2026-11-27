@@ -31,6 +31,9 @@ class LocalBackup {
   static const lastBackupKey = 'backup_last_at';
   static const lastUploadKey = 'backup_last_upload_at';
 
+  /// مظهر المالك (اختياره محفوظ في الخزنة الآمنة لكل مستخدم، لا في القاعدة) — ينتقل مع النسخة
+  static const ownerThemeKey = 'owner_theme';
+
   static String _keyName(String storeId) => 'ajil.backup_key.$storeId';
 
   /// اسم ملف النسخة: آجل-<البقالة>-<التاريخ>.ajil
@@ -50,15 +53,23 @@ class LocalBackup {
   static Future<void> saveKey(FlutterSecureStorage storage, String storeId, String key) =>
       storage.write(key: _keyName(storeId), value: key);
 
-  Future<({Uint8List file, BackupMeta meta})> create(LocalStoreProfile p, {required String deviceLabel}) async {
+  /// [extraKv]: قيم من خارج القاعدة تنتقل مع النسخة (مثل مظهر المالك)
+  Future<({Uint8List file, BackupMeta meta})> create(
+    LocalStoreProfile p, {
+    required String deviceLabel,
+    Map<String, String> extraKv = const {},
+  }) async {
     final out = <String, List<Map<String, Object?>>>{};
     for (final t in tables) {
       final rows = await db.customSelect('SELECT * FROM $t').get();
       out[t] = [
         for (final r in rows)
-          if (t != 'key_values' || _portableKv(r.data['key'] as String)) Map<String, Object?>.from(r.data),
+          if (t != 'key_values' ||
+              (_portableKv(r.data['key'] as String) && !extraKv.containsKey(r.data['key'])))
+            Map<String, Object?>.from(r.data),
       ];
     }
+    out['key_values']!.addAll([for (final e in extraKv.entries) {'key': e.key, 'value': e.value}]);
     out[profileTable] = [p.toJson()];
 
     final txs = (await db.select(db.localTxs).get()).map((r) => r.toModel()).toList();
@@ -84,6 +95,19 @@ class LocalBackup {
   Future<DateTime?> lastBackupAt() async => DateTime.tryParse(await db.kvGet(lastBackupKey) ?? '');
   Future<DateTime?> lastUploadAt() async => DateTime.tryParse(await db.kvGet(lastUploadKey) ?? '');
   Future<void> markUploaded() => db.kvSet(lastUploadKey, DateTime.now().toUtc().toIso8601String());
+
+  /// بعد الاسترجاع: «آخر نسخة» = وقت هذه النسخة (تُكتب الأوقات بعد أخذ النسخة فلا تكون فيها)،
+  /// و«آخر رفع» كذلك إن جاءت من خادم آجِل
+  static Future<void> stampRestored(AppDatabase db, BackupMeta meta, {required bool fromServer}) async {
+    final at = meta.createdAt.toUtc();
+    DateTime? old(String? v) => DateTime.tryParse(v ?? '');
+    final lb = old(await db.kvGet(lastBackupKey));
+    if (lb == null || lb.isBefore(at)) await db.kvSet(lastBackupKey, at.toIso8601String());
+    if (fromServer) {
+      final lu = old(await db.kvGet(lastUploadKey));
+      if (lu == null || lu.isBefore(at)) await db.kvSet(lastUploadKey, at.toIso8601String());
+    }
+  }
 
   /// يفك النسخة ويرجع ملف البقالة ومحتواها — قبل لمس أي قاعدة
   static ({LocalStoreProfile profile, BackupPayload payload, BackupMeta meta}) decode(Uint8List file, String keyB64) {

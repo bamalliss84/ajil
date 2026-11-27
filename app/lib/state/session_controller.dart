@@ -329,7 +329,9 @@ class SessionController extends ChangeNotifier {
     final b = backup;
     if (p == null || b == null) throw const AjilError('x', 'لا توجد بقالة على هذا الجوال');
     onProgress?.call(BackupStep.prepare, null);
-    final r = await b.create(p, deviceLabel: _deviceLabel);
+    final r = await b.create(p, deviceLabel: _deviceLabel, extraKv: {
+      if (theme != null) LocalBackup.ownerThemeKey: theme!.theme.id,
+    });
     lastBackupAt = DateTime.now();
     var uploaded = false;
     Object? error;
@@ -426,6 +428,7 @@ class SessionController extends ChangeNotifier {
     required Uint8List file,
     required String key,
     String? password,
+    bool fromServer = false,
   }) async {
     if (kIsWeb) throw const AjilError('local_web', 'الاسترجاع على الجوال فقط');
     if (await LocalStoreProfile.read(storage) != null) {
@@ -451,6 +454,8 @@ class SessionController extends ChangeNotifier {
     final target = AppDatabase.forStore(p.storeId, key: _dbKey.obtain);
     try {
       await LocalBackup.writeInto(target, d.payload);
+      await LocalBackup.stampRestored(target, d.meta, fromServer: fromServer);
+      await theme?.restore(p.ownerId, await target.kvGet(LocalBackup.ownerThemeKey));
     } finally {
       await target.close();
     }
