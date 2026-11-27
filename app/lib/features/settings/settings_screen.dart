@@ -7,7 +7,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config.dart';
 import '../../core/theme.dart';
-import '../auth/local_start_screen.dart' show editGoogleEmail;
 import '../backup/backup_actions.dart';
 import 'theme_screen.dart' show Swatch;
 import '../../state/providers.dart';
@@ -81,9 +80,14 @@ class SettingsScreen extends ConsumerWidget {
                     ? 'لا توجد'
                     : intl.DateFormat('d MMM، h:mm a', 'ar').format(s.lastBackupAt!.toLocal())),
             _tile(context, Icons.send_to_mobile_outlined, 'أرسل نسخة لنفسك (واتساب)', () => shareBackupUi(context, ref)),
-            _tile(context, Icons.alternate_email_rounded,
-                s.local?.googleEmail == null ? 'بريد Google للنسخ الاحتياطي' : 'بريد Google: ${s.local!.googleEmail}',
-                () => editGoogleEmail(context, ref)),
+            _tile(
+                context,
+                Icons.add_to_drive_rounded,
+                s.driveEmail == null ? 'ربط Google Drive (نسخة يومية تلقائية)' : 'Google Drive: ${s.driveEmail}',
+                () => driveUi(context, ref),
+                trailing: s.driveEmail == null || s.lastDriveAt == null
+                    ? null
+                    : intl.DateFormat('d MMM، h:mm a', 'ar').format(s.lastDriveAt!.toLocal())),
           ]),
         if (w.isOwner && !w.local)
           _group(context, [

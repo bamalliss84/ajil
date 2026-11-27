@@ -3,10 +3,14 @@ import 'dart:convert';
 import 'package:ajil_core/ajil_core.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:intl/intl.dart' as intl;
 
 import '../data/local/db.dart';
 import '../data/local/mappers.dart';
 import '../state/local_store.dart';
+
+/// مراحل «نسخ الآن» لشريط التقدم
+enum BackupStep { prepare, server, drive, done }
 
 /// النسخ الاحتياطي للباقة المحلية (docs/DECISIONS.md §5):
 /// صفوف القاعدة المحلية + ملف البقالة ← BackupFile مشفّر AES-256-GCM بمفتاح البقالة.
@@ -28,6 +32,12 @@ class LocalBackup {
   static const lastUploadKey = 'backup_last_upload_at';
 
   static String _keyName(String storeId) => 'ajil.backup_key.$storeId';
+
+  /// اسم ملف النسخة: آجل-<البقالة>-<التاريخ>.ajil
+  static String fileName(BackupMeta m) {
+    final safe = m.storeName.replaceAll(RegExp(r'[\\/:*?"<>|\s]+'), '-');
+    return 'آجل-$safe-${intl.DateFormat('yyyy-MM-dd-HHmm', 'en').format(m.createdAt.toLocal())}.${BackupFile.extension}';
+  }
 
   /// مفتاح النسخ (base64) — في الخزنة الآمنة وفي القاعدة المشفّرة
   Future<String> key(String storeId) async {

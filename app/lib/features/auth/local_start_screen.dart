@@ -103,36 +103,3 @@ class _LocalStartScreenState extends ConsumerState<LocalStartScreen> {
       );
 }
 
-/// بريد Google للنسخ الاحتياطي (البقالة المحلية)
-Future<void> editGoogleEmail(BuildContext context, WidgetRef ref) async {
-  final s = ref.read(sessionProvider);
-  final c = TextEditingController(text: s.local?.googleEmail ?? '');
-  final v = await showDialog<String>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('بريد Google'),
-      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Text('نحفظ نسخة مشفّرة من دفترك في Google Drive عند توفر الإنترنت، فلا يضيع إن ضاع الجوال.'),
-        const SizedBox(height: 12),
-        TextField(
-          controller: c,
-          autofocus: true,
-          keyboardType: TextInputType.emailAddress,
-          textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(hintText: 'name@gmail.com'),
-        ),
-      ]),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('رجوع')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('حفظ')),
-      ],
-    ),
-  );
-  if (v == null) return;
-  try {
-    await s.setGoogleEmail(v);
-    if (context.mounted) showOk(context, v.trim().isEmpty ? 'أُزيل البريد' : 'حُفظ البريد — يُربط Drive عند توفر الإنترنت');
-  } catch (e) {
-    if (context.mounted) showError(context, e);
-  }
-}

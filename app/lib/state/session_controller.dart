@@ -20,6 +20,7 @@ import '../security/app_lock.dart';
 import '../services/notifications.dart';
 import '../data/local/mappers.dart';
 import '../services/license_verifier.dart';
+import '../services/drive_backup.dart';
 import '../services/local_backup.dart';
 import 'local_store.dart';
 import 'theme_controller.dart';
@@ -92,6 +93,9 @@ class SessionController extends ChangeNotifier {
 
   /// النسخ الاحتياطي للباقة المحلية (DECISIONS §5)
   LocalBackup? backup;
+  DriveBackup? drive;
+  String? driveEmail;
+  DateTime? lastDriveAt;
   DateTime? lastBackupAt;
   bool _backupRunning = false;
 
@@ -199,6 +203,9 @@ class SessionController extends ChangeNotifier {
     await _loadLicense(p);
     backup = LocalBackup(db!, storage);
     lastBackupAt = await backup!.lastBackupAt();
+    drive = DriveBackup(db!);
+    driveEmail = await drive!.connectedEmail();
+    lastDriveAt = await drive!.lastUploadAt();
     await _touchClock();
     // نسخة يومية على الخادم عند توفر النت (بصمت، بعد فتح التطبيق بقليل)
     Future.delayed(const Duration(seconds: 15), () => autoBackup());
@@ -314,16 +321,20 @@ class SessionController extends ChangeNotifier {
 
   String get _deviceLabel => 'جوال ${local?.ownerName ?? ''}'.trim();
 
-  /// نسخة الآن: تُنشأ دائماً، وتُرفع للخادم إن توفر النت. [file] للمشاركة («أرسل لنفسك»).
-  Future<({Uint8List file, BackupMeta meta, bool uploaded, Object? error})> backupNow({bool upload = true}) async {
+  /// نسخة الآن: تُنشأ دائماً، وتُرفع لخادم آجِل ولـ Google Drive (إن رُبط) عند توفر النت.
+  /// [file] للمشاركة («أرسل لنفسك»). [onProgress]: المرحلة، ونسبة الرفع إلى Drive (0..1) إن عُرفت.
+  Future<({Uint8List file, BackupMeta meta, bool uploaded, Object? error, bool driveUploaded, Object? driveError})>
+      backupNow({bool upload = true, bool toDrive = true, void Function(BackupStep step, double? fraction)? onProgress}) async {
     final p = local;
     final b = backup;
     if (p == null || b == null) throw const AjilError('x', 'لا توجد بقالة على هذا الجوال');
+    onProgress?.call(BackupStep.prepare, null);
     final r = await b.create(p, deviceLabel: _deviceLabel);
     lastBackupAt = DateTime.now();
     var uploaded = false;
     Object? error;
     if (upload) {
+      onProgress?.call(BackupStep.server, null);
       try {
         await api.backupUpload(
           storeId: p.storeId,
@@ -343,19 +354,58 @@ class SessionController extends ChangeNotifier {
         error = e;
       }
     }
+    var driveUploaded = false;
+    Object? driveError;
+    if (toDrive && drive != null && driveEmail != null) {
+      onProgress?.call(BackupStep.drive, 0);
+      try {
+        await drive!.upload(LocalBackup.fileName(r.meta), r.file, onProgress: (f) => onProgress?.call(BackupStep.drive, f));
+        lastDriveAt = DateTime.now();
+        driveUploaded = true;
+      } catch (e) {
+        driveError = e;
+      }
+    }
+    onProgress?.call(BackupStep.done, 1);
     notifyListeners();
-    return (file: r.file, meta: r.meta, uploaded: uploaded, error: error);
+    return (
+      file: r.file,
+      meta: r.meta,
+      uploaded: uploaded,
+      error: error,
+      driveUploaded: driveUploaded,
+      driveError: driveError,
+    );
+  }
+
+  /// ربط Google Drive: يختار المالك حسابه. البريد المسجل في التطبيق يصير بريد الحساب المختار.
+  Future<String> connectDrive() async {
+    final d = drive;
+    if (d == null) throw const AjilError('x', 'لا توجد بقالة على هذا الجوال');
+    final email = await d.connect();
+    driveEmail = email;
+    if (local?.googleEmail?.toLowerCase() != email.toLowerCase()) await setGoogleEmail(email);
+    notifyListeners();
+    return email;
+  }
+
+  Future<void> disconnectDrive() async {
+    await drive?.disconnect();
+    driveEmail = null;
+    notifyListeners();
   }
 
   /// نسخة يومية تلقائية على الخادم (لا شيء إن لم يتوفر النت)
   Future<void> autoBackup() async {
     final b = backup;
     if (!isLocal || b == null || _backupRunning) return;
-    final last = await b.lastUploadAt();
-    if (last != null && DateTime.now().difference(last) < const Duration(hours: 20)) return;
+    bool due(DateTime? last) => last == null || DateTime.now().difference(last) >= const Duration(hours: 20);
+    final toServer = due(await b.lastUploadAt());
+    final toDrive = driveEmail != null && due(lastDriveAt);
+    if (!toServer && !toDrive) return;
     _backupRunning = true;
     try {
-      await backupNow();
+      await backupNow(upload: toServer, toDrive: toDrive);
     } catch (_) {
       // لا اتصال أو خطأ مؤقت: نحاول لاحقاً
     } finally {
