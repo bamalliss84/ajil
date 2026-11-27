@@ -33,12 +33,19 @@ class _LocalActivateScreenState extends ConsumerState<LocalActivateScreen> {
     if (_pw.text != _pw2.text) return showError(context, 'x: كلمتا المرور غير متطابقتين');
     setState(() => _busy = true);
     final s = ref.read(sessionProvider);
+    // تُؤخذ قبل الانتظار: قبول الترخيص يُحدّث الموجّه فيُعاد بناء هذه الصفحة (mounted = false)،
+    // وبدونها تبقى نسخة فارغة من النموذج مفتوحة بلا رسالة نجاح
+    final router = GoRouter.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final okColor = context.ajil.primary;
     try {
       await s.activateLocal(phone: _phone.text, proof: _proof!, password: _pw.text, code: _code.text);
-      if (!mounted) return;
       final exp = s.license!.expiresAt.toLocal();
-      showOk(context, 'تم التفعيل — اشتراكك حتى ${intl.DateFormat('d MMMM y', 'ar').format(exp)}');
-      context.pop();
+      messenger.showSnackBar(SnackBar(
+        content: Text('تم التفعيل — اشتراكك حتى ${intl.DateFormat('d MMMM y', 'ar').format(exp)}'),
+        backgroundColor: okColor,
+      ));
+      if (router.canPop()) router.pop();
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {
