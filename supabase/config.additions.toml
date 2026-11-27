@@ -44,3 +44,6 @@ verify_jwt = false               # البقالة المحلية بلا جلسة
 
 [functions.backup-restore]
 verify_jwt = false               # استعادة بقالتي على جوال جديد: التحقق عبر واتساب
+
+[functions.local-transfer]
+verify_jwt = false               # نقل الاشتراك لجوال جديد: واتساب + كلمة المرور + توقيع الجهاز

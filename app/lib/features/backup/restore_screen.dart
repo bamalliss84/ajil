@@ -54,12 +54,72 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
     });
   }
 
-  Future<void> _restoreSelected() => _run(() async {
-        final s = ref.read(sessionProvider);
-        final store = _stores.firstWhere((st) => (st['backups'] as List).any((b) => b['id'] == _selected));
-        final file = await s.api.restoreDownload(_token!, _selected!);
-        await s.restoreLocal(token: _token!, file: file, key: store['backup_key'] as String);
-      });
+  Map<String, dynamic>? _storeOf(String storeId) => _stores.where((st) => st['store_id'] == storeId).firstOrNull;
+
+  /// بقالة مشتركة: نقل الاشتراك لهذا الجوال بكلمة مرور البقالة (DECISIONS §6). null = تراجع.
+  Future<({bool go, String? password})> _transferStep(Map<String, dynamic>? store) async {
+    if (store == null || store['licensed'] != true) return (go: true, password: null);
+    final left = (store['transfers_left'] as num?)?.toInt() ?? 0;
+    if (left <= 0) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('استُخدمت نقلتا هذه السنة'),
+          content: const Text('نقل الاشتراك مسموح مرتين في السنة. للنقل مرة أخرى تواصل مع الوكيل أو الدعم بعد التأكد منك.'),
+          actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسناً'))],
+        ),
+      );
+      return (go: false, password: null);
+    }
+    final c = TextEditingController();
+    var hide = true;
+    final pw = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: const Text('نقل الاشتراك لهذا الجوال'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('اشتراك «${store['store_name']}» ينتقل لهذا الجوال لبقية مدته، والجوال القديم يصير «قراءة فقط» '
+                'عند اتصاله بالإنترنت.\n\nمتبقٍ لك ${left == 1 ? 'نقلة واحدة' : 'نقلتان'} هذه السنة.'),
+            const SizedBox(height: 14),
+            TextField(
+              controller: c,
+              autofocus: true,
+              obscureText: hide,
+              textDirection: TextDirection.ltr,
+              decoration: InputDecoration(
+                labelText: 'كلمة مرور البقالة',
+                suffixIcon: IconButton(
+                  icon: Icon(hide ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                  onPressed: () => setD(() => hide = !hide),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text('هي التي اخترتها عند شراء الاشتراك. نسيتها؟ تواصل مع الوكيل.',
+                style: TextStyle(fontSize: 13, color: context.ajil.textMuted)),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('رجوع')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('نقل واسترجاع')),
+          ],
+        ),
+      ),
+    );
+    if (pw == null || pw.isEmpty) return (go: false, password: null);
+    return (go: true, password: pw);
+  }
+
+  Future<void> _restoreSelected() async {
+    final store = _stores.firstWhere((st) => (st['backups'] as List).any((b) => b['id'] == _selected));
+    final step = await _transferStep(store);
+    if (!step.go) return;
+    await _run(() async {
+      final s = ref.read(sessionProvider);
+      final file = await s.api.restoreDownload(_token!, _selected!);
+      await s.restoreLocal(token: _token!, file: file, key: store['backup_key'] as String, password: step.password);
+    });
+  }
 
   Future<void> _fromFile() => _run(() async {
         final picked = await FilePicker.platform.pickFiles(withData: true);
@@ -79,9 +139,11 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
           ),
         );
         if (ok != true) return;
+        final step = await _transferStep(_storeOf(meta.storeId));
+        if (!step.go) return;
         final s = ref.read(sessionProvider);
         final key = await s.api.restoreKey(_token!, meta.storeId);
-        await s.restoreLocal(token: _token!, file: bytes, key: key);
+        await s.restoreLocal(token: _token!, file: bytes, key: key, password: step.password);
       });
 
   String _describe(BackupMeta m) {

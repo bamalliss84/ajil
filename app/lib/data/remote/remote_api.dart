@@ -331,6 +331,21 @@ class SupabaseRemoteApi implements RemoteApi {
         'public_key': identity.publicKeySpkiB64,
       });
 
+  /// نقل اشتراك الباقة المحلية لهذا الجوال (بعد التحقق عبر واتساب) ← {license, transfers_left}
+  Future<Map<String, dynamic>> localTransfer({
+    required String deviceId,
+    required String token,
+    required String storeId,
+    required String password,
+  }) =>
+      _signedFn('local-transfer', deviceId, {
+        'token': token,
+        'store_id': storeId,
+        'password': password,
+        'public_key': identity.publicKeySpkiB64,
+        'device_key': identity.deviceKey,
+      });
+
   /// تحديث الترخيص أو تجديده بكود ← {license} | {revoked: true} | {cloud: true}
   Future<Map<String, dynamic>> licenseRefresh(String deviceId, {String? code}) =>
       _signedFn('license', deviceId, {if (code != null && code.trim().isNotEmpty) 'code': code.trim()});

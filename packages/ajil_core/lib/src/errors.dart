@@ -50,6 +50,8 @@ class AjilError implements Exception {
     'backup_key_wrong', 'backup_corrupt', 'backup_version', 'backup_owner_mismatch', 'backup_not_found', 'restore_expired',
     'restore_not_empty', 'local_exists', 'wa_required', 'wa_request_invalid', 'wa_used', 'wa_not_verified', 'phone_unknown', 'purpose_invalid',
     'trial_expired', 'code_not_local', 'store_exists', 'license_invalid', 'device_revoked', 'otp_wrong', 'password_weak',
+    'transfer_limit', 'transfer_not_found', 'transfer_cloud', 'transfer_required', 'password_wrong', 'password_required',
+    'device_key_required',
   };
 
   @override

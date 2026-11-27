@@ -77,6 +77,20 @@ class LocalStoreProfile {
         'currency': currency,
       };
 
+  /// بعد نقل الاشتراك: نفس البقالة بمعرّف جهاز جديد (الترخيص مربوط بالجهاز)
+  LocalStoreProfile withDevice(String id) => LocalStoreProfile(
+        storeId: storeId,
+        branchId: branchId,
+        ownerId: ownerId,
+        deviceId: id,
+        storeName: storeName,
+        storePhone: storePhone,
+        ownerName: ownerName,
+        currency: currency,
+        createdAt: createdAt,
+        googleEmail: googleEmail,
+      );
+
   LocalStoreProfile withEmail(String? email) => LocalStoreProfile(
         storeId: storeId,
         branchId: branchId,

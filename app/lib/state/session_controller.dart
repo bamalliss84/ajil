@@ -418,15 +418,34 @@ class SessionController extends ChangeNotifier {
 
   /// «استعادة بقالتي» على هذا الجوال من نسخة (من الخادم أو من ملف) بعد التحقق عبر واتساب.
   /// البقالة تعود بنفس معرّفاتها؛ الترخيص لا ينتقل (مربوط بالجوال القديم — النقل خطوة منفصلة).
-  Future<void> restoreLocal({required String token, required Uint8List file, required String key}) async {
+  ///
+  /// بقالة مشتركة ([password] مطلوب): يُنقل الاشتراك لهذا الجوال أولاً (DECISIONS §6) — الخادم يوقف القديم
+  /// ويصدر ترخيصاً لهذا الجهاز بمعرّف جديد لبقية المدة نفسها.
+  Future<void> restoreLocal({
+    required String token,
+    required Uint8List file,
+    required String key,
+    String? password,
+  }) async {
     if (kIsWeb) throw const AjilError('local_web', 'الاسترجاع على الجوال فقط');
     if (await LocalStoreProfile.read(storage) != null) {
       throw const AjilError('local_exists', 'توجد بقالة على هذا الجوال');
     }
     final d = LocalBackup.decode(file, key);
-    final p = d.profile;
-    // هذا الجوال يصير صاحب رفع النسخ (والقديم يُرفض) — قبل الكتابة، فإن فشل لا يتغير شيء
-    await api.restoreRebind(token, p.storeId);
+    var p = d.profile;
+    String? license;
+    if (password != null) {
+      // معرّف الجهاز الجديد يُحفظ قبل الطلب: إعادة المحاولة بعد انقطاع لا تُحسب نقلة ثانية
+      final pendingKey = 'ajil.transfer_device.${p.storeId}';
+      final deviceId = await storage.read(key: pendingKey) ?? const Uuid().v4();
+      await storage.write(key: pendingKey, value: deviceId);
+      final r = await api.localTransfer(deviceId: deviceId, token: token, storeId: p.storeId, password: password);
+      license = r['license'] as String;
+      p = p.withDevice(deviceId);
+    } else {
+      // تجربة (بلا اشتراك): هذا الجوال يصير صاحب رفع النسخ — قبل الكتابة، فإن فشل لا يتغير شيء
+      await api.restoreRebind(token, p.storeId);
+    }
     await db?.close();
     db = null;
     final target = AppDatabase.forStore(p.storeId, key: _dbKey.obtain);
@@ -438,6 +457,10 @@ class SessionController extends ChangeNotifier {
     await LocalBackup.saveKey(storage, p.storeId, key);
     await p.write(storage);
     await _openLocal(p);
+    if (license != null) {
+      await _acceptLicense(license);
+      await storage.delete(key: 'ajil.transfer_device.${p.storeId}');
+    }
     stage = SessionStage.needsPin;
     notifyListeners();
   }
