@@ -100,7 +100,9 @@ class _AjilAppState extends ConsumerState<AjilApp> {
         ),
         GoRoute(path: '/pick/:kind', builder: (_, s) => CustomersScreen(pickFor: TxKind.fromWire(s.pathParameters['kind']!))),
         GoRoute(path: '/reports', builder: (_, __) => const ReportsScreen()),
-        GoRoute(path: '/notices', builder: (_, __) => const BalanceNoticesScreen()),
+        GoRoute(
+            path: '/notices',
+            builder: (_, st) => BalanceNoticesScreen(monthly: st.uri.queryParameters['claim'] == '1')),
         GoRoute(path: '/unsynced', builder: (_, __) => const UnsyncedScreen()),
         GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
         GoRoute(path: '/settings/reminders', builder: (_, __) => const RemindersScreen()),

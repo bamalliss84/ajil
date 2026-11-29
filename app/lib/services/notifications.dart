@@ -80,7 +80,7 @@ class Notifications {
       for (var m = 0; m < 3; m++) {
         final month = DateTime(now.year, now.month + m, 1);
         final day = monthlyDay == 0 ? DateTime(month.year, month.month + 1, 0) : DateTime(month.year, month.month, monthlyDay);
-        await at(day, 'يوم المطالبة الشهري', 'اضغط لإرسال أرصدة الزبائن عبر واتساب', route: '/notices');
+        await at(day, 'يوم المطالبة الشهري', 'اضغط لإرسال أرصدة الزبائن عبر واتساب', route: '/notices?claim=1');
       }
     }
   }

@@ -222,7 +222,9 @@ class DashboardScreen extends ConsumerWidget {
               icon: Icons.calendar_month_outlined,
               text: 'يوم المطالبة الشهري: ${intl.DateFormat('d MMMM', 'ar').format(claimDate)}'
                   '${claimIn == 0 ? ' (اليوم)' : ' (بعد $claimIn ${claimIn == 1 ? 'يوم' : 'يوماً'})'}',
-              action: ('ضبط', () => context.push('/settings/reminders')),
+              action: claimIn == 0 && canNotices
+                  ? ('ابدأ التحصيل', () => context.push('/notices?claim=1'))
+                  : ('ضبط', () => context.push('/settings/reminders')),
             )
           else
             const SizedBox(height: 16),

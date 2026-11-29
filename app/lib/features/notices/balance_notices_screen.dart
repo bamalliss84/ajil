@@ -13,8 +13,10 @@ import '../../widgets/common.dart';
 /// إرسال الأرصدة لكل الزبائن حتى تاريخ معيّن.
 /// الإرسال من واتساب صاحب البقالة بضغطة لكل زبون (مجاني ولا يعرّض رقمه للحظر)،
 /// والتطبيق يرتب الدور ويحفظ التقدم ويسجل من استلم.
+/// [monthly]: قائمة التحصيل في يوم المطالبة الشهري — تبدأ بحدّ «تشمل من عليهم أكثر من» من إعدادات التنبيهات.
 class BalanceNoticesScreen extends ConsumerStatefulWidget {
-  const BalanceNoticesScreen({super.key});
+  const BalanceNoticesScreen({super.key, this.monthly = false});
+  final bool monthly;
   @override
   ConsumerState<BalanceNoticesScreen> createState() => _BalanceNoticesScreenState();
 }
@@ -34,6 +36,7 @@ class _BalanceNoticesScreenState extends ConsumerState<BalanceNoticesScreen> wit
   bool _saveTemplate = false;
   NoticeSelection? _sel;
   bool _selecting = false;
+  String? _claimMin; // حد المطالبة الشهرية من الإعدادات
 
   // الإرسال
   NoticeBatch? _batch;
@@ -79,6 +82,10 @@ class _BalanceNoticesScreenState extends ConsumerState<BalanceNoticesScreen> wit
       return;
     }
     if (b != null) await repo.clearNoticeBatch();
+    if (widget.monthly) {
+      final min = Decimal.tryParse('${s.settings?['monthly_claim_min'] ?? ''}');
+      if (min != null && min > Decimal.zero) _min.text = _claimMin = min.toString();
+    }
     if (mounted) setState(() => _phase = _Phase.setup);
     await _reselect();
   }
@@ -217,7 +224,7 @@ class _BalanceNoticesScreenState extends ConsumerState<BalanceNoticesScreen> wit
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AjilHeader(
-        title: 'إرسال الأرصدة',
+        title: widget.monthly ? 'قائمة التحصيل الشهرية' : 'إرسال الأرصدة',
         subtitle: 'للزبائن عبر واتساب — رسالة لكل زبون بضغطة',
         actions: [
           if (_phase == _Phase.sending)
@@ -257,6 +264,14 @@ class _BalanceNoticesScreenState extends ConsumerState<BalanceNoticesScreen> wit
     return Column(children: [
       Expanded(
         child: ListView(padding: const EdgeInsets.only(bottom: 16), children: [
+          if (widget.monthly)
+            InfoStrip(
+              margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+              icon: Icons.calendar_month_outlined,
+              text: _claimMin == null
+                  ? 'المطالبة الشهرية: كل من عليه رصيد.'
+                  : 'المطالبة الشهرية: من عليهم أكثر من $_claimMin (من إعدادات التنبيهات). تغيير الحد هنا لهذه المرة فقط.',
+            ),
           SectionCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const Text('الرصيد حتى تاريخ', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
