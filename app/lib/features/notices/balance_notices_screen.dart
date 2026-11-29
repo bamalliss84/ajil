@@ -112,10 +112,9 @@ class _BalanceNoticesScreenState extends ConsumerState<BalanceNoticesScreen> wit
     if (sel == null || sel.recipients.isEmpty) return;
     final s = ref.read(sessionProvider);
     final tpl = _tpl.text.trim().isEmpty ? BalanceNotices.defaultTemplate : _tpl.text.trim();
-    if (_saveTemplate && s.session!.isOwner && !s.isLocal) {
+    if (_saveTemplate && s.session!.isOwner) {
       try {
-        await s.api.updateSettings(s.session!.storeId, {'balance_notice_template': tpl});
-        s.settings?['balance_notice_template'] = tpl;
+        await s.saveSettings({'balance_notice_template': tpl});
       } catch (_) {/* بدون نت: يكفي القالب لهذه الدفعة */}
     }
     final b = await repoOf(ref).startNoticeBatch(_asOf, _filter, tpl, sel);

@@ -51,7 +51,13 @@ enum SessionStage { loggedOut, needsPin, locked, ready, pendingDeviceApproval }
 
 /// يدير: الدخول، اختيار الفرع، تسجيل الجهاز، القاعدة المحلية، المزامنة الدورية، القفل
 class SessionController extends ChangeNotifier {
-  SessionController({required this.supabase, required this.storage, required this.identity, required this.lock, this.notifications, this.theme}) {
+  SessionController(
+      {required this.supabase,
+      required this.storage,
+      required this.identity,
+      required this.lock,
+      this.notifications,
+      this.theme}) {
     lock.addListener(_onLock);
     theme?.push = (t) => api.setMyTheme(t);
   }
@@ -193,13 +199,13 @@ class SessionController extends ChangeNotifier {
   Future<void> _openLocal(LocalStoreProfile p) async {
     local = p;
     session = p.toSession();
-    settings = null;
     openedOffline = false;
     online = false; // لا اتصال بالخادم إطلاقاً في البقالة المحلية
     await theme?.attach(p.ownerId);
     await db?.close();
     db = AppDatabase.forStore(p.storeId, key: _dbKey.obtain);
     repo = LedgerRepository(db!, session!);
+    settings = await _readLocalSettings();
     // التجربة في القاعدة المشفّرة؛ تبدأ من وقت الإنشاء
     trial = LocalTrial.fromKv(await db!.kvGet('trial_started_at'), await db!.kvGet('clock_last_seen')) ??
         LocalTrial(p.createdAt, p.createdAt);
@@ -221,6 +227,50 @@ class SessionController extends ChangeNotifier {
     lock.attach(p.ownerId);
   }
 
+  // ---------------- إعدادات التنبيهات والتحصيل ----------------
+  /// البقالة المحلية لا خادم لها: الإعدادات في القاعدة المشفّرة بنفس افتراضيات `app.store_settings`
+  static const _kLocalSettings = 'local_settings';
+  static const localSettingsDefaults = <String, dynamic>{
+    'monthly_claim_enabled': true,
+    'monthly_claim_day': 1,
+    'monthly_claim_time': '09:00:00',
+    'monthly_claim_min': '1000',
+    'overdue_days': 30,
+    'employee_void_hours': 24,
+    'reminder_template':
+        'السلام عليكم {الاسم}، نذكّرك بأن رصيدك لدى {البقالة} هو {المبلغ}. كشف حسابك: {الرابط}. شكراً لتعاملك معنا.',
+    'employees_can_send_notices': false,
+  };
+
+  Future<Map<String, dynamic>> _readLocalSettings() async {
+    final raw = await db!.kvGet(_kLocalSettings);
+    Map<String, dynamic> saved = const {};
+    if (raw != null) {
+      try {
+        saved = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      } catch (_) {}
+    }
+    return {...localSettingsDefaults, ...saved};
+  }
+
+  /// إعدادات البقالة: من الخادم للسحابية، ومن الجوال للمحلية
+  Future<Map<String, dynamic>> loadSettings() async {
+    if (!isLocal) settings = Map.of(await api.settings(session!.storeId));
+    return Map.of(settings ?? localSettingsDefaults);
+  }
+
+  Future<void> saveSettings(Map<String, dynamic> values) async {
+    final merged = {...?settings, ...values};
+    if (isLocal) {
+      await db!.kvSet(_kLocalSettings, jsonEncode(merged));
+    } else {
+      await api.updateSettings(session!.storeId, values);
+    }
+    settings = merged;
+    unawaited(_reschedule());
+    notifyListeners();
+  }
+
   /// يحفظ أحدث وقت شوهد (إرجاع تاريخ الجوال لا يمدد التجربة) ويحدّث حالة الاشتراك
   Future<void> _touchClock() async {
     final t = trial;
@@ -234,7 +284,11 @@ class SessionController extends ChangeNotifier {
     }
     final l = license;
     subscription = l != null
-        ? {'plan_code': l.plan, 'expires_at': l.expiresAt.toUtc().toIso8601String(), 'plans': {'name_ar': 'آجِل جوال'}}
+        ? {
+            'plan_code': l.plan,
+            'expires_at': l.expiresAt.toUtc().toIso8601String(),
+            'plans': {'name_ar': 'آجِل جوال'}
+          }
         : {
             'plan_code': 'trial',
             'expires_at': trial!.expiresAt.toUtc().toIso8601String(),
@@ -329,7 +383,10 @@ class SessionController extends ChangeNotifier {
   /// نسخة الآن: تُنشأ دائماً، وتُرفع لخادم آجِل ولـ Google Drive (إن رُبط) عند توفر النت.
   /// [file] للمشاركة («أرسل لنفسك»). [onProgress]: المرحلة، ونسبة الرفع إلى Drive (0..1) إن عُرفت.
   Future<({Uint8List file, BackupMeta meta, bool uploaded, Object? error, bool driveUploaded, Object? driveError})>
-      backupNow({bool upload = true, bool toDrive = true, void Function(BackupStep step, double? fraction)? onProgress}) async {
+      backupNow(
+          {bool upload = true,
+          bool toDrive = true,
+          void Function(BackupStep step, double? fraction)? onProgress}) async {
     final p = local;
     final b = backup;
     if (p == null || b == null) throw const AjilError('x', 'لا توجد بقالة على هذا الجوال');
@@ -366,7 +423,8 @@ class SessionController extends ChangeNotifier {
     if (toDrive && drive != null && driveEmail != null && !driveNeedsReconnect) {
       onProgress?.call(BackupStep.drive, 0);
       try {
-        await drive!.upload(LocalBackup.fileName(r.meta), r.file, onProgress: (f) => onProgress?.call(BackupStep.drive, f));
+        await drive!
+            .upload(LocalBackup.fileName(r.meta), r.file, onProgress: (f) => onProgress?.call(BackupStep.drive, f));
         lastDriveAt = DateTime.now();
         driveUploaded = true;
       } catch (e) {
@@ -463,7 +521,11 @@ class SessionController extends ChangeNotifier {
       final deviceId = await storage.read(key: pendingKey) ?? const Uuid().v4();
       await storage.write(key: pendingKey, value: deviceId);
       final r = await api.localTransfer(
-          deviceId: deviceId, token: token, storeId: p.storeId, password: password, newPassword: newPassword,
+          deviceId: deviceId,
+          token: token,
+          storeId: p.storeId,
+          password: password,
+          newPassword: newPassword,
           lostAt: lostAt);
       license = r['license'] as String;
       p = p.withDevice(deviceId);
@@ -509,7 +571,8 @@ class SessionController extends ChangeNotifier {
   List<Branch> rememberedBranches(String phone, int userNo) =>
       (memory != null && memory!.storePhone == phone && memory!.userNo == userNo) ? memory!.branches : const [];
 
-  Future<void> login({required String storePhone, required int userNo, required String password, String? branchId}) async {
+  Future<void> login(
+      {required String storePhone, required int userNo, required String password, String? branchId}) async {
     final phone = Identity.normalizePhone(storePhone, countryCode: AppConfig.countryCode);
     await api.signIn(phone, userNo, password);
     final branches = await api.myBranches();
@@ -637,7 +700,8 @@ class SessionController extends ChangeNotifier {
     if (_channel != null) await supabase.removeChannel(_channel!);
     if (session == null || session!.deviceId.isEmpty) return;
 
-    sync = SyncEngine(db: db!, api: api, branchId: session!.branch.id, deviceId: session!.deviceId, storeId: session!.storeId);
+    sync = SyncEngine(
+        db: db!, api: api, branchId: session!.branch.id, deviceId: session!.deviceId, storeId: session!.storeId);
     _syncSub = sync!.reports.listen((r) async {
       lastSyncError = r.error;
       // الجهاز أُلغي من المالك: نمسح البيانات المحلية ونخرج
@@ -678,11 +742,15 @@ class SessionController extends ChangeNotifier {
         .map((r) => r.toModel())
         .toList();
     final names = {
-      for (final c in await (d.select(d.localCustomers)..where((c) => c.branchId.equals(w.branch.id))).get()) c.id: c.name
+      for (final c in await (d.select(d.localCustomers)..where((c) => c.branchId.equals(w.branch.id))).get())
+        c.id: c.name
     };
     final today = DateTime.now();
     final due = (await (d.select(d.localTxs)
-              ..where((t) => t.branchId.equals(w.branch.id) & t.kind.equals('debt') & t.dueDate.isBiggerOrEqualValue(DateTime(today.year, today.month, today.day))))
+              ..where((t) =>
+                  t.branchId.equals(w.branch.id) &
+                  t.kind.equals('debt') &
+                  t.dueDate.isBiggerOrEqualValue(DateTime(today.year, today.month, today.day))))
             .get())
         .map((r) => r.toModel())
         .toList();
@@ -776,8 +844,8 @@ class SessionController extends ChangeNotifier {
       ? (isLocal && licenseRevoked
           ? 'device_revoked: هذا الجوال موقوف — البيانات للقراءة فقط'
           : isLocal && license == null
-          ? 'trial_expired: انتهت التجربة المجانية — البيانات للقراءة فقط'
-          : 'subscription_expired: الاشتراك منتهٍ — البيانات للقراءة فقط')
+              ? 'trial_expired: انتهت التجربة المجانية — البيانات للقراءة فقط'
+              : 'subscription_expired: الاشتراك منتهٍ — البيانات للقراءة فقط')
       : 'offline: لا يوجد اتصال — التسجيل من صفحة الويب يحتاج إنترنت';
 
   bool get subscriptionExpired {

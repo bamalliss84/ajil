@@ -22,8 +22,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
   @override
   void initState() {
     super.initState();
-    final s = ref.read(sessionProvider);
-    s.api.settings(s.session!.storeId).then((v) {
+    ref.read(sessionProvider).loadSettings().then((v) {
       if (!mounted) return;
       setState(() {
         _s = Map.of(v);
@@ -38,7 +37,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
   Future<void> _save() async {
     final s = ref.read(sessionProvider);
     try {
-      await s.api.updateSettings(s.session!.storeId, {
+      await s.saveSettings({
         'monthly_claim_enabled': _s!['monthly_claim_enabled'],
         'monthly_claim_day': _s!['monthly_claim_day'],
         'monthly_claim_time': _s!['monthly_claim_time'],
@@ -48,8 +47,6 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
         'reminder_template': _tpl.text.trim(),
         'employees_can_send_notices': _s!['employees_can_send_notices'] == true,
       });
-      s.settings?['employees_can_send_notices'] = _s!['employees_can_send_notices'] == true;
-      s.settings?['reminder_template'] = _tpl.text.trim(); // يستخدمه زر التذكير بواتساب فوراً
       if (mounted) showOk(context, 'تم حفظ الإعدادات');
     } catch (e) {
       if (mounted) showError(context, e);
@@ -60,6 +57,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
   Widget build(BuildContext context) {
     final s = _s;
     final owner = sessionOf(ref).isOwner;
+    final local = ref.read(sessionProvider).isLocal; // المحلية: مستخدم واحد، لا موظفين
     final cur = Currency.of(sessionOf(ref).defaultCurrency).symbolAr;
     final dd = TextStyle(fontFamily: ajilFont, fontSize: 15, color: context.ajil.text);
     const ddPad = EdgeInsets.symmetric(horizontal: 10, vertical: 12);
@@ -113,7 +111,8 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
                           icon: const Icon(Icons.keyboard_arrow_down_rounded),
                           decoration: const InputDecoration(contentPadding: ddPad),
                           items: [
-                            for (final d in [1, 5, 10, 15, 20, 25, 28]) DropdownMenuItem(value: d, child: Text('يوم $d')),
+                            for (final d in [1, 5, 10, 15, 20, 25, 28])
+                              DropdownMenuItem(value: d, child: Text('يوم $d')),
                             const DropdownMenuItem(value: 0, child: Text('آخر يوم في الشهر')),
                           ],
                           onChanged: owner ? (v) => setState(() => s['monthly_claim_day'] = v) : null,
@@ -145,7 +144,11 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
                     label: 'تشمل الزبائن الذين عليهم أكثر من',
                     child: Row(children: [
                       Expanded(
-                        child: TextField(controller: _min, enabled: owner, style: const TextStyle(fontSize: 15), keyboardType: TextInputType.number),
+                        child: TextField(
+                            controller: _min,
+                            enabled: owner,
+                            style: const TextStyle(fontSize: 15),
+                            keyboardType: TextInputType.number),
                       ),
                       const SizedBox(width: 8),
                       UnitBox(cur),
@@ -163,25 +166,28 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
               AjilCard(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  const CardTitle('الديون المتأخرة والمهلة'),
+                  CardTitle(local ? 'الديون المتأخرة' : 'الديون المتأخرة والمهلة'),
                   inlineRow(
                     'نبّهني إذا لم يسدد الزبون منذ',
                     compactDrop(s['overdue_days'] as int, const [(30, '30 يوماً'), (60, '60 يوماً'), (90, '90 يوماً')],
                         owner ? (v) => setState(() => s['overdue_days'] = v) : null),
+                    divider: !local,
                   ),
-                  inlineRow(
-                    'مهلة الموظف لإلغاء حركاته',
-                    compactDrop(s['employee_void_hours'] as int, const [(1, 'ساعة'), (24, '24 ساعة'), (72, '3 أيام')],
-                        owner ? (v) => setState(() => s['employee_void_hours'] = v) : null),
-                    divider: false,
-                  ),
+                  if (!local)
+                    inlineRow(
+                      'مهلة الموظف لإلغاء حركاته',
+                      compactDrop(s['employee_void_hours'] as int, const [(1, 'ساعة'), (24, '24 ساعة'), (72, '3 أيام')],
+                          owner ? (v) => setState(() => s['employee_void_hours'] = v) : null),
+                      divider: false,
+                    ),
                 ]),
               ),
               AjilCard(
                 padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   const CardTitle('رسالة التذكير للزبون', divider: false),
-                  TextField(controller: _tpl, enabled: owner, maxLines: 4, style: const TextStyle(fontSize: 14, height: 1.7)),
+                  TextField(
+                      controller: _tpl, enabled: owner, maxLines: 4, style: const TextStyle(fontSize: 14, height: 1.7)),
                   const SizedBox(height: 8),
                   Text('{الاسم} {البقالة} {المبلغ} {الرابط} — تُرسل من واتساب جوالك بضغطة، ولا تُرسل تلقائياً.',
                       style: TextStyle(fontSize: 12, color: context.ajil.textMuted)),
@@ -191,12 +197,13 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
                 padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   const CardTitle('إرسال الأرصدة للزبائن', divider: false),
-                  CheckRow(
-                    label: 'السماح للموظفين بإرسال الأرصدة',
-                    subtitle: 'المالك يستطيع دائماً',
-                    value: s['employees_can_send_notices'] == true,
-                    onChanged: owner ? (v) => setState(() => s['employees_can_send_notices'] = v) : null,
-                  ),
+                  if (!local)
+                    CheckRow(
+                      label: 'السماح للموظفين بإرسال الأرصدة',
+                      subtitle: 'المالك يستطيع دائماً',
+                      value: s['employees_can_send_notices'] == true,
+                      onChanged: owner ? (v) => setState(() => s['employees_can_send_notices'] = v) : null,
+                    ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
                     onPressed: () => context.push('/notices'),

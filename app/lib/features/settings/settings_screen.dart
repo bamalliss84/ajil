@@ -96,6 +96,10 @@ class SettingsScreen extends ConsumerWidget {
                         ? null
                         : intl.DateFormat('d MMM، h:mm a', 'ar').format(s.lastDriveAt!.toLocal())),
           ]),
+        if (w.isOwner && w.local)
+          _group(context, [
+            _tile(context, Icons.notifications_active_outlined, 'التنبيهات والتحصيل', () => context.push('/settings/reminders')),
+          ]),
         if (w.isOwner && !w.local)
           _group(context, [
             _tile(context, Icons.notifications_active_outlined, 'التنبيهات والتحصيل', () => context.push('/settings/reminders')),
