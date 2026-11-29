@@ -6,6 +6,22 @@
 > قاعدة البيانات مختبرة فعلياً (97 اختباراً)، ومنطق Edge Functions المشترك مختبر (6 اختبارات).
 > أول مهمة لك: تشغيل `flutter analyze` وإصلاح أي أخطاء ترجمة أو اختلاف في إصدارات الحزم — **بدون تغيير القواعد في CLAUDE.md**.
 
+## ✅ الإضافات، رابط الكشف للمحلية، حذف الحساب، تاريخ الأرصدة، تجهيز Google Play (2026-11-30) — `DECISIONS.md` §8ب §9ج §9د §10
+- **migration 26** + `addons_deletion_test.sql` (55 ← **575**): `addon_prices`/`store_addons` (فرع، مستخدم، جهاز، رابط الكشف) تُحسب في `plan_limits` و`my_plan`. `admin_grant_addon`/`admin_cancel_addon`. `statement_snapshots` + `snapshot_put` (الدالة `statement-snapshot` الموقّعة)، و`public_statement` يرجع للقطة إن لم تكن البقالة سحابية (الأصلية صارت `cloud_statement`). `deletion_requests` + `admin_process_deletion` (إخفاء الزبائن، إبطال الروابط، حذف النسخ، إيقاف وحظر الحسابات، تحرير الرقم، السجل المالي يبقى). `store_settings.balance_notice_as_of` (today | month_end).
+- **التطبيق:** «حذف الحساب» في الإعدادات (المحلية تمسح البقالة من الجوال)، رابط الكشف للمحلية المرخّصة (يُحدَّث مع كل نسخة احتياطية)، الإضافات في الاستخدام، تاريخ «الرصيد حتى» الافتراضي في «التنبيهات والتحصيل» و«تغيير التاريخ» داخل الدفعة وتنبيه الدفعة القديمة. صفحة المشترك في عمود وسط الشاشة العريضة.
+- **لوحة الإدارة:** إعادة تصميم (دخول متدرّج، شريط جانبي/قائمة، الملخص و«يحتاج انتباهك»، شرائح تصفية)، نافذة الإضافات، صفحة الأسعار، صفحة طلبات الحذف.
+- **Google Play:** `upload-keystore.jks` + `key.properties` (خارج git)، targetSdk 35، `1.0.0+1`، أُزيل `SCHEDULE_EXACT_ALARM`، `scripts/build-release.ps1` و`scripts/deploy-cloud.ps1`، `privacy.html#delete-account`.
+- **الأدلة:** `docs/GUIDE_STORE_APP.md` (للبقالة) و`docs/GUIDE_ADMIN.md` (للإدارة).
+- ✅ مُجرَّب على الجوال (بقالة النور): رابط الكشف المحلي (55,500 من اللقطة)، شاشة الحذف (بلا ضغط)، إعداد التاريخ، «تغيير التاريخ» في دفعة 27/11. وفي المتصفح: كل صفحات الإدارة ومنح إضافة.
+- [ ] **خطوات المالك قبل الرفع:**
+  1. انسخ احتياطياً `app/android/upload-keystore.jks` و`key.properties`. ضياعهما يمنع تحديث التطبيق.
+  2. أنشئ مشروع Supabase ← `scripts/deploy-cloud.ps1 -ProjectRef … -NewLicenseKeys` ← نفّذ SQL الذي يطبعه، وفعّل خطّاف التوكن.
+  3. املأ `release.env` ← `scripts/build-release.ps1` ← جرّب الـ apk على جوال.
+  4. Play Console: البطاقة، رابط الخصوصية، رابط الحذف `privacy.html#delete-account`، Data safety.
+  5. OAuth client لـ Android ببصمة SHA-1 الـ release (أو App Signing) لـ Drive، ثم Publish app.
+  6. أسرار واتساب (Meta) و OTP في `.env.production`.
+- [ ] لم يُبنَ `build-release.ps1` فعلياً (يحتاج قيم الإنتاج) — شغّله بعد الخطوة 2.
+
 ## ✅ الإبلاغ عبر الدعم والإنذار المبكر (2026-11-29) — `DECISIONS.md` §9ب
 - **migration 25** + `support_report_test.sql` (25 اختباراً ← **520**):
   - `mark_stolen` منطق مشترك (المالك `report_stolen`، الدعم `admin_report_stolen`، الاسترجاع `mark_device_lost`)، و`devices.stolen_by/stolen_reason`.
