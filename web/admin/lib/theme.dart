@@ -22,6 +22,12 @@ class AdminTheme extends ThemeExtension<AdminTheme> {
     required this.debt,
     required this.debtBg,
     required this.paid,
+    required this.paidBg,
+    required this.warn,
+    required this.warnBg,
+    required this.info,
+    required this.infoBg,
+    required this.headerDeep,
   });
 
   final String id;
@@ -29,7 +35,9 @@ class AdminTheme extends ThemeExtension<AdminTheme> {
   final Color primary, primaryDark, primaryLight;
   final Color header, onHeader, onHeaderMuted, accent;
   final Color text, textMuted, background, surface, border;
-  final Color debt, debtBg, paid;
+  final Color debt, debtBg, paid, paidBg, warn, warnBg, info, infoBg;
+  /// الطرف الداكن لتدرج الشريط الجانبي
+  final Color headerDeep;
 
   static const classic = AdminTheme(
     id: 'classic',
@@ -49,6 +57,12 @@ class AdminTheme extends ThemeExtension<AdminTheme> {
     debt: Color(0xFFB03224),
     debtBg: Color(0xFFFCEDEB),
     paid: Color(0xFF1E7A43),
+    paidBg: Color(0xFFE6F4EA),
+    warn: Color(0xFF9A6200),
+    warnBg: Color(0xFFFDF3DC),
+    info: Color(0xFF1F5F99),
+    infoBg: Color(0xFFE6F0FA),
+    headerDeep: Color(0xFF063D31),
   );
 
   static const ocean = AdminTheme(
@@ -69,6 +83,12 @@ class AdminTheme extends ThemeExtension<AdminTheme> {
     debt: Color(0xFFC0392B),
     debtBg: Color(0xFFFBEDEB),
     paid: Color(0xFF1E7A43),
+    paidBg: Color(0xFFE6F4EA),
+    warn: Color(0xFF9A6200),
+    warnBg: Color(0xFFFDF3DC),
+    info: Color(0xFF1F5F99),
+    infoBg: Color(0xFFE6F0FA),
+    headerDeep: Color(0xFF0B1F33),
   );
 
   static AdminTheme byId(String? id) => id == ocean.id ? ocean : classic;
@@ -92,6 +112,56 @@ class AdminTheme extends ThemeExtension<AdminTheme> {
         fontFamily: 'Tajawal',
         scaffoldBackgroundColor: background,
         dividerColor: border,
+        cardTheme: CardTheme(
+          color: surface,
+          elevation: 0,
+          margin: const EdgeInsets.symmetric(vertical: 6),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: border)),
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: surface,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: border)),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: border)),
+          focusedBorder:
+              OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: primary, width: 1.6)),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 46),
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            textStyle: const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w700, fontSize: 15),
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 46),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            side: BorderSide(color: border),
+          ),
+        ),
+        dialogTheme: DialogTheme(
+          backgroundColor: surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        ),
+        chipTheme: ChipThemeData(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          side: BorderSide(color: border),
+          selectedColor: primaryLight,
+          labelStyle: TextStyle(fontFamily: 'Tajawal', color: text),
+        ),
+        dataTableTheme: DataTableThemeData(
+          headingTextStyle: TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w700, color: textMuted, fontSize: 13),
+          headingRowColor: WidgetStatePropertyAll(background),
+          dividerThickness: .6,
+        ),
+        snackBarTheme: SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
         navigationRailTheme: NavigationRailThemeData(
           backgroundColor: header,
           indicatorColor: onHeader.withOpacity(.16),
