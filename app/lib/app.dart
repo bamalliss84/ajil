@@ -152,6 +152,44 @@ class _AjilAppState extends ConsumerState<AjilApp> {
           GlobalCupertinoLocalizations.delegate,
         ],
         routerConfig: _router,
+        builder: (context, child) => _WideFrame(child: child ?? const SizedBox.shrink()),
+      ),
+    );
+  }
+}
+
+/// صفحة المشترك على شاشة عريضة (كمبيوتر/تابلت أفقي): التطبيق في عمود بعرض مريح وسط خلفية بلون المظهر،
+/// بدل تمدد القوائم والأزرار على عرض الشاشة كله. على الجوال لا تغيير.
+class _WideFrame extends StatelessWidget {
+  const _WideFrame({required this.child});
+  final Widget child;
+  static const _maxWidth = 520.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    if (mq.size.width < 760) return child;
+    final a = context.ajil;
+    final h = mq.size.height;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [a.header, a.primaryDark]),
+      ),
+      child: Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: h > 760 ? 24 : 0),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(h > 760 ? 24 : 0),
+            child: SizedBox(
+              width: _maxWidth,
+              height: h > 760 ? h - 48 : h,
+              child: MediaQuery(
+                data: mq.copyWith(size: Size(_maxWidth, h > 760 ? h - 48 : h)),
+                child: child,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
