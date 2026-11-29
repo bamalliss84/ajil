@@ -412,6 +412,62 @@ class _StoresPageState extends State<StoresPage> {
     }
   }
 
+  /// نسي كلمة المرور (DECISIONS §9ب): واتساب وحده لا يكفي، فيمر عبر الدعم.
+  /// صاحب البقالة يكمل من «نسيت كلمة المرور» بالتحقق عبر واتساب.
+  Future<void> _grantReset(Map<String, dynamic> s) async {
+    final reason = TextEditingController();
+    var hours = 48;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: Text('سماح باستعادة كلمة مرور ${s['name']}'),
+          content: SizedBox(
+            width: 420,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('تأكد من صاحب البقالة أولاً (الوكيل، اسم البقالة والمالك، تقريب الديون، أو البطاقة). '
+                  'بعد السماح يفتح «نسيت كلمة المرور» ويتحقق عبر واتساب على ${s['owner_phone']} ويختار كلمة جديدة.',
+                  style: TextStyle(color: context.adm.textMuted)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: reason,
+                decoration: const InputDecoration(labelText: 'السبب وكيف تأكدت منه (يُسجَّل)'),
+                maxLines: 2,
+              ),
+              DropdownButtonFormField(
+                value: hours,
+                decoration: const InputDecoration(labelText: 'صالح لمدة'),
+                items: const [
+                  DropdownMenuItem(value: 24, child: Text('يوم')),
+                  DropdownMenuItem(value: 48, child: Text('يومين')),
+                  DropdownMenuItem(value: 168, child: Text('أسبوع')),
+                ],
+                onChanged: (v) => set(() => hours = v!),
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('سماح')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final r = await _rpc<dynamic>('admin_grant_password_reset', {
+        'p_store': s['store_id'],
+        'p_reason': reason.text,
+        'p_hours': hours,
+      });
+      if (!mounted) return;
+      final exp = intl.DateFormat('d MMMM، h:mm a', 'ar').format(DateTime.parse(r['expires_at']).toLocal());
+      _ok(context, 'سُمح باستعادة كلمة المرور حتى $exp — يكمل صاحب البقالة من «نسيت كلمة المرور»');
+    } catch (e) {
+      if (mounted) _err(context, e);
+    }
+  }
+
   /// فقد الرقم أو واتساب: الرقم الجديد يصير رقم البقالة ورقم الدخول
   Future<void> _changePhone(Map<String, dynamic> s) async {
     final phone = TextEditingController();
@@ -507,12 +563,14 @@ class _StoresPageState extends State<StoresPage> {
                                   'activate' => _activate(r),
                                   'permit' => _grantPermit(r),
                                   'phone' => _changePhone(r),
+                                  'reset' => _grantReset(r),
                                   _ => _toggleStatus(r),
                                 },
                                 itemBuilder: (_) => [
                                   const PopupMenuItem(value: 'activate', child: Text('تفعيل / تجديد الاشتراك')),
                                   if (r['plan_code'] == 'local')
                                     const PopupMenuItem(value: 'permit', child: Text('سماح بنقل الاشتراك لجوال جديد')),
+                                  const PopupMenuItem(value: 'reset', child: Text('سماح باستعادة كلمة المرور')),
                                   const PopupMenuItem(value: 'phone', child: Text('تغيير رقم البقالة')),
                                   PopupMenuItem(
                                     value: 'status',
@@ -730,7 +788,7 @@ class _TransfersPageState extends State<TransfersPage> {
           ),
         'permit' => (
             Icons.verified_user_outlined,
-            'إذن نقل${e['skip_password'] == true ? ' (بلا كلمة مرور)' : ''} — ${switch (e['state']) {
+            '${e['purpose'] == 'password' ? 'إذن استعادة كلمة المرور' : 'إذن نقل${e['skip_password'] == true ? ' (بلا كلمة مرور)' : ''}'} — ${switch (e['state']) {
               'active' => 'ساري حتى ${_dt.format(DateTime.parse(e['expires_at']).toLocal())}',
               'used' => 'استُخدم',
               'revoked' => 'أُلغي',
@@ -744,7 +802,7 @@ class _TransfersPageState extends State<TransfersPage> {
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(24), children: [
         Row(children: [
-          const Expanded(child: Text('نقل الاشتراكات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+          const Expanded(child: Text('النقل وأذونات الدعم', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
           IconButton(onPressed: _load, icon: const Icon(Icons.refresh), tooltip: 'تحديث'),
         ]),
         Text('نقلتان في السنة لكل بقالة ذاتياً؛ ما زاد بإذن من «البقالات» ← إجراءات ← «سماح بنقل الاشتراك».',

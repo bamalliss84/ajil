@@ -1,9 +1,9 @@
 // إعادة تعيين كلمة المرور
 //  1) المالك لموظف:   POST { mode: "employee", user_id } (بتوكن المالك) ← { temp_password }
 //  2) المالك لنفسه:   POST { mode: "owner", phone, code | (wa_request + wa_secret), new_password }
+//     يحتاج إذن «استعادة كلمة المرور» من الدعم (DECISIONS §9ب، migration 23) ← وإلا reset_needs_support
 //  3) تغيير كلمة المؤقتة: POST { mode: "self", new_password } (بتوكن المستخدم)
-import { claimsOf, dbError, handler, json, serviceClient, userClient } from "../_shared/http.ts";
-import { AppError, normalizePhone, validatePassword } from "../_shared/identity.ts";
+import { claimsOf, dbError, handler, json, serviceClient, userClient } from "../_shared/http.ts";import { AppError, normalizePhone, validatePassword } from "../_shared/identity.ts";
 import { verifyOwnerPhone } from "../_shared/phone_proof.ts";
 
 function tempPassword(): string {
@@ -34,11 +34,15 @@ Deno.serve(handler(async (req) => {
     const phone = normalizePhone(String(b.phone ?? ""));
     validatePassword(b.new_password);
     const db = svc.schema("app");
+    // §9ب: واتساب وحده لا يكفي (سارق معه الشريحة). من نسي كلمة المرور يأخذ إذناً من الدعم أولاً.
+    // يُفحص قبل استهلاك التحقق، ليبقى صالحاً إن رجع بعد الإذن.
+    const { error: cErr } = await db.rpc("password_permit_check", { p_phone: phone });
+    if (cErr) dbError(cErr);
     await verifyOwnerPhone(db, phone, "reset_owner", b); // واتساب العكسي أو OTP
-    const { data: owner, error: oErr } = await db.from("app_users")
-      .select("auth_user_id, stores!inner(owner_phone)").eq("role", "owner").eq("stores.owner_phone", phone).single();
-    if (oErr || !owner) throw new AppError("phone_unknown", "لا توجد بقالة بهذا الرقم");
-    await svc.auth.admin.updateUserById(owner.auth_user_id, { password: b.new_password });
+    const { data: authId, error: uErr } = await db.rpc("password_permit_use", { p_phone: phone });
+    if (uErr) dbError(uErr);
+    const { error: pErr } = await svc.auth.admin.updateUserById(String(authId), { password: b.new_password });
+    if (pErr) throw pErr;
     return json({ ok: true });
   }
 

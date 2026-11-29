@@ -137,7 +137,7 @@ select test.ok((select count(*) from jsonb_array_elements(:'log'::jsonb) e where
   'السجل فيه النقلات والأذونات وتغيير الرقم');
 select test.ok((:'log'::jsonb -> 0 ->> 'kind') = 'phone', 'الأحدث أولاً');
 select test.ok((select e ->> 'reason' from jsonb_array_elements(:'log'::jsonb) e
-                 where e ->> 'kind' = 'transfer' and e ->> 'via' = 'support') like 'نسي كلمة المرور%',
+                 where e ->> 'store_id' = :'st' and e ->> 'kind' = 'transfer' and e ->> 'via' = 'support') like 'نسي كلمة المرور%',
   'نقل الدعم يُظهر سبب الإذن');
 
 -- ---------------------------------------------------------------------

@@ -63,7 +63,7 @@ cd app && flutter pub get && flutter test && flutter run
 
 ## الحالة الحالية
 - ✅ المرحلة 0: التحليل والتصميم (8 شاشات)
-- ✅ المرحلة 1: قاعدة البيانات — 22 migrations و **443 اختبارات ناجحة** (`supabase/tests/`، تُشغَّل داخل حاوية `supabase_db_ajil` لأن psql غير مثبت على Windows)، pg_cron مفعّل ومجدول
+- ✅ المرحلة 1: قاعدة البيانات — 23 migrations و **460 اختبارات ناجحة** (`supabase/tests/`، تُشغَّل داخل حاوية `supabase_db_ajil` لأن psql غير مثبت على Windows)، pg_cron مفعّل ومجدول
 - ✅ تقوية العزل (migration 12 + `isolation_test.sql`): الوعد يتحقق من الزبون، `created_by` من التوكن، الموظف الموقوف يفقد الوصول فوراً، EXECUTE مسحوبة من public/anon (كل دالة جديدة في `app` تحتاج `revoke execute … from public, anon`)، `current_subscription` لبقالتي فقط، OTP والأكواد بـ `gen_random_bytes`
 - ✅ المرحلة 2.1: Edge Functions — send-otp, register-store, add-employee, reset-password, sync-push — مجرّبة محلياً بـ curl + 6 اختبارات للمنطق المشترك
 - ✅ المرحلة 2.2: `packages/ajil_core` — 49 اختباراً ناجحاً
@@ -87,6 +87,7 @@ cd app && flutter pub get && flutter test && flutter run
 - ✅ **النسخ الاحتياطي والاسترجاع للباقة المحلية** (migration 20 + `backup_test.sql`، **377 اختبار SQL**): ملف `.ajil` مشفّر AES-256-GCM (`BackupFile` في ajil_core، الغلاف مكشوف وموثَّق) من `services/local_backup.dart`. المفتاح من الجوال ويُحفظ في الخادم (`backup_owners`) ولا يُعطى إلا بعد التحقق عبر واتساب (غرض `restore`). `backup-upload` (موقّع من الجهاز، نسخة يومية تلقائية، احتفاظ 7 أيام + شهرية) و`backup-restore`. «أرسل نسخة لنفسك» عبر share_plus، و`/restore` «استعادة بقالتي» (من الخادم أو من ملف). Google Drive (`services/drive_backup.dart`، `drive.file`) نسخة يومية للبريد المسجل — **يعمل بعد إنشاء OAuth client لـ Android في Google Cloud** (`docs/NEXT_TASKS.md`). «نسخ الآن» بنافذة تقدّم. ajil_core 60، `flutter test` 31
 - ✅ **نقل الاشتراك لجوال آخر** (migration 21 + `transfer_test.sql`، **405 اختبار SQL**): من «استعادة بقالتي» ← واتساب + كلمة مرور البقالة ← `local-transfer` (موقّع من الجوال الجديد) يوقف القديم («قراءة فقط» عند اتصاله) ويصدر ترخيصاً لبقية المدة. نقلتان في السنة (`app.transfers_left`)، والزيادة عبر الدعم، وكل نقل في `app.device_transfers`. `restore_rebind` للتجربة فقط. مُجرَّب على الجوال. المظهر وأوقات النسخ تنتقل مع الاسترجاع. `flutter test` 32
 - ✅ **النقل عبر الدعم** (migration 22 + `transfer_support_test.sql`، **443 اختبار SQL**): إذن نقل لمرة واحدة من لوحة الإدارة (`app.transfer_permits`، `admin_grant_transfer`) يتجاوز النقلتين ويُسجَّل `via='support'`، وخيار «نسي كلمة المرور» (`new_password` في `local-transfer`). تغيير رقم البقالة `admin-change-phone` (يحدّث بريد الدخول). صفحة «النقل» في `web/admin`. مُجرَّب على الجوال وفي المتصفح
+- ✅ **استعادة كلمة مرور المالك بإذن الدعم** (migration 23 + `password_reset_permit_test.sql`، **460 اختبار SQL**): `reset-password` (وضع المالك) لا يكفيه واتساب — يحتاج إذناً لمرة واحدة من لوحة الإدارة (`admin_grant_password_reset`)، وإلا `reset_needs_support` (§9ب)
 - ⏭️ التفاصيل والخطوات: `docs/NEXT_TASKS.md`
 
 حدّث هذا القسم و `docs/NEXT_TASKS.md` في نهاية كل جلسة عمل.
