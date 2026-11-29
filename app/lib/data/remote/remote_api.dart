@@ -339,12 +339,14 @@ class SupabaseRemoteApi implements RemoteApi {
     required String storeId,
     String? password,
     String? newPassword,
+    DateTime? lostAt,
   }) =>
       _signedFn('local-transfer', deviceId, {
         'token': token,
         'store_id': storeId,
         if (password != null) 'password': password,
         if (newPassword != null) 'new_password': newPassword,
+        if (lostAt != null) 'lost_at': lostAt.toUtc().toIso8601String(),
         'public_key': identity.publicKeySpkiB64,
         'device_key': identity.deviceKey,
       });
@@ -510,6 +512,49 @@ class SupabaseRemoteApi implements RemoteApi {
 
   Future<List<Map<String, dynamic>>> devices() async =>
       List<Map<String, dynamic>>.from(await _t('devices').select().order('created_at'));
+
+  // ---- الجوال المسروق أو المفقود (DECISIONS §9ب) ----
+  Future<Map<String, dynamic>> reportStolen(String deviceId, DateTime lostAt) async {
+    try {
+      return Map<String, dynamic>.from(
+          await _rpc('report_stolen', {'p_device': deviceId, 'p_lost_at': lostAt.toUtc().toIso8601String()}));
+    } catch (e) {
+      _rethrow(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> stolenReview(String deviceId) async {
+    try {
+      return Map<String, dynamic>.from(await _rpc('stolen_review', {'p_device': deviceId}));
+    } catch (e) {
+      _rethrow(e);
+    }
+  }
+
+  /// ← {accepted, rejected, failed}
+  Future<Map<String, dynamic>> quarantineDecide(List<String> ids, {required bool accept}) async {
+    try {
+      return Map<String, dynamic>.from(await _rpc('quarantine_decide', {'p_ids': ids, 'p_accept': accept}));
+    } catch (e) {
+      _rethrow(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> quarantineSplit(String deviceId) async {
+    try {
+      return Map<String, dynamic>.from(await _rpc('quarantine_split', {'p_device': deviceId}));
+    } catch (e) {
+      _rethrow(e);
+    }
+  }
+
+  Future<int> voidAfterLoss(String deviceId) async {
+    try {
+      return (await _rpc<int>('void_after_loss', {'p_device': deviceId}));
+    } catch (e) {
+      _rethrow(e);
+    }
+  }
 
   Future<void> setDevice(String id, {bool approve = false, bool revoke = false}) async {
     try {

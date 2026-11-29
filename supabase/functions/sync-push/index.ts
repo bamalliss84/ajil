@@ -41,6 +41,10 @@ Deno.serve(handler(async (req) => {
   const gw = userClient(req, { "x-ajil-gateway": env("AJIL_GATEWAY_SECRET") }).schema("app");
   const { data: results, error: pErr } = await gw.rpc("push_transactions", { p_device: deviceId, p_rows: rows });
   if (pErr) dbError(pErr);
+
+  // جهاز مُبلَّغ عنه (§9ب): ما رفعه حُجز للمراجعة، ثم يُرفض كجهاز ملغى (يمسح بياناته ويخرج)
+  const { data: stolen } = await db.rpc("device_is_stolen", { p_device: deviceId });
+  if (stolen) throw new AppError("device_invalid", "هذا الجهاز أُوقف بعد الإبلاغ عن فقده", 401);
   const { data: gaps } = await gw.rpc("device_gaps", { p_device: deviceId });
 
   return json({ results, gaps: (gaps ?? []).map((g: { missing_seq: number }) => g.missing_seq) });

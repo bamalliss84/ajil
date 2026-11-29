@@ -5,6 +5,7 @@
 //   token        = جلسة الاسترجاع بعد التحقق عبر واتساب (backup-restore open)
 //   password     = كلمة مرور البقالة (حماية من سارق معه الشريحة وواتساب، §9ب)
 //   new_password = فقط مع إذن نقل من الدعم «بلا كلمة مرور» (نسيها): تصير كلمة مرور البقالة بعد النقل
+//   lost_at      = اختياري: الجوال السابق مفقود أو مسروق منذ هذا الوقت (ISO)
 // ← { license, transfers_left }  الجهاز القديم يُوقف ويصير «قراءة فقط» عند اتصاله
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { dbError, env, handler, json, serviceClient } from "../_shared/http.ts";
@@ -63,6 +64,14 @@ Deno.serve(handler(async (req) => {
   const key = await importLicenseKey(env("AJIL_LICENSE_PRIVATE_KEY"));
   const license = await signLicense(key, await licensePayload(info as LicenseInfo));
   await db.rpc("license_issued", { p_device: r.deviceId, p_reason: "transfer" });
+
+  // الجوال السابق مفقود أو مسروق (§9ب): يُعلَّم، وتُعلَّم النسخ بعد وقت الفقد، وقفل 24 ساعة على النقل الذاتي
+  if (b.lost_at) {
+    const { error: lErr } = await db.rpc("mark_device_lost", {
+      p_token: token, p_store: storeId, p_lost_at: String(b.lost_at),
+    });
+    if (lErr) dbError(lErr);
+  }
   const { data: left } = await db.rpc("transfers_left", { p_store: storeId });
   return json({ license, transfers_left: left });
 }));

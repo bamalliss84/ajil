@@ -63,7 +63,7 @@ cd app && flutter pub get && flutter test && flutter run
 
 ## الحالة الحالية
 - ✅ المرحلة 0: التحليل والتصميم (8 شاشات)
-- ✅ المرحلة 1: قاعدة البيانات — 23 migrations و **460 اختبارات ناجحة** (`supabase/tests/`، تُشغَّل داخل حاوية `supabase_db_ajil` لأن psql غير مثبت على Windows)، pg_cron مفعّل ومجدول
+- ✅ المرحلة 1: قاعدة البيانات — 24 migrations و **495 اختبارات ناجحة** (`supabase/tests/`، تُشغَّل داخل حاوية `supabase_db_ajil` لأن psql غير مثبت على Windows)، pg_cron مفعّل ومجدول
 - ✅ تقوية العزل (migration 12 + `isolation_test.sql`): الوعد يتحقق من الزبون، `created_by` من التوكن، الموظف الموقوف يفقد الوصول فوراً، EXECUTE مسحوبة من public/anon (كل دالة جديدة في `app` تحتاج `revoke execute … from public, anon`)، `current_subscription` لبقالتي فقط، OTP والأكواد بـ `gen_random_bytes`
 - ✅ المرحلة 2.1: Edge Functions — send-otp, register-store, add-employee, reset-password, sync-push — مجرّبة محلياً بـ curl + 6 اختبارات للمنطق المشترك
 - ✅ المرحلة 2.2: `packages/ajil_core` — 49 اختباراً ناجحاً
@@ -88,6 +88,7 @@ cd app && flutter pub get && flutter test && flutter run
 - ✅ **نقل الاشتراك لجوال آخر** (migration 21 + `transfer_test.sql`، **405 اختبار SQL**): من «استعادة بقالتي» ← واتساب + كلمة مرور البقالة ← `local-transfer` (موقّع من الجوال الجديد) يوقف القديم («قراءة فقط» عند اتصاله) ويصدر ترخيصاً لبقية المدة. نقلتان في السنة (`app.transfers_left`)، والزيادة عبر الدعم، وكل نقل في `app.device_transfers`. `restore_rebind` للتجربة فقط. مُجرَّب على الجوال. المظهر وأوقات النسخ تنتقل مع الاسترجاع. `flutter test` 32
 - ✅ **النقل عبر الدعم** (migration 22 + `transfer_support_test.sql`، **443 اختبار SQL**): إذن نقل لمرة واحدة من لوحة الإدارة (`app.transfer_permits`، `admin_grant_transfer`) يتجاوز النقلتين ويُسجَّل `via='support'`، وخيار «نسي كلمة المرور» (`new_password` في `local-transfer`). تغيير رقم البقالة `admin-change-phone` (يحدّث بريد الدخول). صفحة «النقل» في `web/admin`. مُجرَّب على الجوال وفي المتصفح
 - ✅ **استعادة كلمة مرور المالك بإذن الدعم** (migration 23 + `password_reset_permit_test.sql`، **460 اختبار SQL**): `reset-password` (وضع المالك) لا يكفيه واتساب — يحتاج إذناً لمرة واحدة من لوحة الإدارة (`admin_grant_password_reset`)، وإلا `reset_needs_support` (§9ب)
+- ✅ **الجوال المسروق أو المفقود** (migration 24 + `stolen_device_test.sql`، **495 اختبار SQL**): المالك يبلّغ من «الأجهزة» مع وقت الفقد (`report_stolen`: إيقاف، خروج الجلسات الأخرى، قفل 24 ساعة) ← ما يرفعه الجهاز يُحجز في `quarantined_transactions` (قبول/رفض) و«إلغاء الكل» قيد عكسي لما وصل بعد الفقد. المحلية: وقت الفقد في «استعادة بقالتي» يعلّم النسخ ويقفل النقل الذاتي (`mark_device_lost`)
 - ⏭️ التفاصيل والخطوات: `docs/NEXT_TASKS.md`
 
 حدّث هذا القسم و `docs/NEXT_TASKS.md` في نهاية كل جلسة عمل.

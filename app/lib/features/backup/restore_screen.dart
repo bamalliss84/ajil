@@ -10,6 +10,7 @@ import '../../core/theme.dart';
 import '../../data/remote/remote_api.dart' show PhoneProof;
 import '../../state/providers.dart';
 import '../../widgets/common.dart';
+import '../../widgets/lost_time.dart';
 import '../../widgets/phone_verify.dart';
 
 /// «استعادة بقالتي» على جوال جديد (docs/DECISIONS.md §5) — بلا دعم ولا وكيل:
@@ -27,6 +28,7 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
   String? _token;
   List<Map<String, dynamic>> _stores = const [];
   String? _selected; // معرّف النسخة
+  DateTime? _lostAt; // الجوال القديم مفقود أو مسروق منذ (§9ب)
 
   Future<void> _run(Future<void> Function() f) async {
     setState(() => _busy = true);
@@ -48,9 +50,27 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
       setState(() {
         _token = r['token'] as String;
         _stores = stores;
-        final first = stores.expand((s) => (s['backups'] as List)).cast<Map<String, dynamic>>().firstOrNull;
-        _selected = first?['id'] as String?;
+        _selected = _bestBackup();
       });
+    });
+  }
+
+  /// نسخة رُفعت بعد وقت الفقد (بلاغ سابق من الخادم، أو الوقت المختار هنا) — قد تكون من السارق
+  bool _afterLoss(Map<String, dynamic> b) =>
+      b['after_loss'] == true || (_lostAt != null && DateTime.parse('${b['created_at']}').isAfter(_lostAt!));
+
+  /// الأحدث، وبعد الفقد: آخر نسخة قبله
+  String? _bestBackup() {
+    final all = _stores.expand((s) => (s['backups'] as List)).cast<Map<String, dynamic>>().toList();
+    return (all.where((b) => !_afterLoss(b)).firstOrNull ?? all.firstOrNull)?['id'] as String?;
+  }
+
+  Future<void> _setLost() async {
+    final at = await pickLostTime(context, title: 'متى فقدت جوالك القديم؟');
+    if (at == null) return;
+    setState(() {
+      _lostAt = at;
+      _selected = _bestBackup();
     });
   }
 
@@ -174,6 +194,7 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
           key: store['backup_key'] as String,
           password: step.password,
           newPassword: step.newPassword,
+          lostAt: _lostAt,
           fromServer: true,
         );
     });
@@ -201,7 +222,8 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
         if (!step.go) return;
         final s = ref.read(sessionProvider);
         final key = await s.api.restoreKey(_token!, meta.storeId);
-        await s.restoreLocal(token: _token!, file: bytes, key: key, password: step.password, newPassword: step.newPassword);
+        await s.restoreLocal(
+            token: _token!, file: bytes, key: key, password: step.password, newPassword: step.newPassword, lostAt: _lostAt);
       });
 
   String _describe(BackupMeta m) {
@@ -234,6 +256,28 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
         if (_token == null)
           PhoneVerifyBox(phone: _phone, purpose: 'restore', allowSms: false, onChanged: _open)
         else ...[
+          if (_stores.any((s) => s['licensed'] == true)) ...[
+            SectionCard(
+              margin: const EdgeInsets.only(bottom: 14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text(_lostAt == null ? 'جوالك القديم سُرق أو ضاع؟' : 'الجوال القديم مفقود منذ ${formatLostTime(_lostAt!)}',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                Text(
+                    _lostAt == null
+                        ? 'أخبرنا متى فقدته: نختار لك آخر نسخة قبل ذلك، ونعلّم ما رُفع بعده، ونقفل نقل الاشتراك 24 ساعة إلا عبر الدعم.'
+                        : 'النسخ بعد هذا الوقت مُعلَّمة ⚠، ويُقفل نقل الاشتراك 24 ساعة بعد النقل إلا عبر الدعم.',
+                    style: TextStyle(fontSize: 13, color: t.textMuted)),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: _busy ? null : _setLost,
+                    child: Text(_lostAt == null ? 'نعم، فقدته' : 'تغيير الوقت'),
+                  ),
+                ),
+              ]),
+            ),
+          ],
           if (backups.isEmpty)
             Text('لا توجد نسخ على خادم آجِل لهذا الرقم. استرجع من ملف أرسلته لنفسك.',
                 style: TextStyle(color: t.textMuted))
@@ -249,7 +293,12 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
                   groupValue: _selected,
                   onChanged: _busy ? null : (v) => setState(() => _selected = v),
                   title: Text(s['store_name'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text(_describe(BackupMeta.fromJson(Map<String, dynamic>.from(b['meta'] as Map)))),
+                  subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(_describe(BackupMeta.fromJson(Map<String, dynamic>.from(b['meta'] as Map)))),
+                    if (_afterLoss(b))
+                      Text('⚠ بعد وقت الفقد — قد تكون من الجوال المفقود',
+                          style: TextStyle(color: t.debt, fontWeight: FontWeight.w700)),
+                  ]),
                 ),
               ),
             const SizedBox(height: 12),

@@ -447,6 +447,7 @@ class SessionController extends ChangeNotifier {
     required String key,
     String? password,
     String? newPassword,
+    DateTime? lostAt,
     bool fromServer = false,
   }) async {
     if (kIsWeb) throw const AjilError('local_web', 'الاسترجاع على الجوال فقط');
@@ -462,7 +463,8 @@ class SessionController extends ChangeNotifier {
       final deviceId = await storage.read(key: pendingKey) ?? const Uuid().v4();
       await storage.write(key: pendingKey, value: deviceId);
       final r = await api.localTransfer(
-          deviceId: deviceId, token: token, storeId: p.storeId, password: password, newPassword: newPassword);
+          deviceId: deviceId, token: token, storeId: p.storeId, password: password, newPassword: newPassword,
+          lostAt: lostAt);
       license = r['license'] as String;
       p = p.withDevice(deviceId);
     } else {

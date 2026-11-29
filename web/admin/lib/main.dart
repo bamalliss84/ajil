@@ -796,6 +796,13 @@ class _TransfersPageState extends State<TransfersPage> {
             }}',
             '${e['reason']}',
           ),
+        'stolen' => (
+            Icons.phonelink_erase,
+            'بلاغ جوال مسروق أو مفقود (${e['letter']})',
+            'فُقد ${_dt.format(DateTime.parse(e['lost_at']).toLocal())}'
+                '${e['locked_until'] != null && DateTime.parse(e['locked_until']).isAfter(DateTime.now()) ? ' · مقفل حتى ${_dt.format(DateTime.parse(e['locked_until']).toLocal())}' : ''}'
+                '${(e['quarantined'] ?? 0) > 0 ? ' · ${e['quarantined']} حركة في الحجر' : ''}',
+          ),
         _ => (Icons.sim_card_outlined, 'تغيير الرقم', 'من ${e['old_phone']} إلى ${e['phone']} · ${e['reason']}'),
       };
 
