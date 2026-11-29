@@ -1,13 +1,14 @@
 // نقل اشتراك الباقة المحلية لهذا الجوال (docs/DECISIONS.md §6) — من «استعادة بقالتي»
 // طلب موقّع بمفتاح الجوال الجديد (يثبت امتلاكه)، الرؤوس مثل local-activate والمسار "local-transfer"،
 // و x-ajil-device = معرّف الجهاز الجديد (UUID من الجوال).
-// الجسم: { token, store_id, password, public_key, device_key }
-//   token    = جلسة الاسترجاع بعد التحقق عبر واتساب (backup-restore open)
-//   password = كلمة مرور البقالة (حماية من سارق معه الشريحة وواتساب، §9ب)
+// الجسم: { token, store_id, password | new_password, public_key, device_key }
+//   token        = جلسة الاسترجاع بعد التحقق عبر واتساب (backup-restore open)
+//   password     = كلمة مرور البقالة (حماية من سارق معه الشريحة وواتساب، §9ب)
+//   new_password = فقط مع إذن نقل من الدعم «بلا كلمة مرور» (نسيها): تصير كلمة مرور البقالة بعد النقل
 // ← { license, transfers_left }  الجهاز القديم يُوقف ويصير «قراءة فقط» عند اتصاله
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { dbError, env, handler, json, serviceClient } from "../_shared/http.ts";
-import { AppError, derivedEmail } from "../_shared/identity.ts";
+import { AppError, derivedEmail, validatePassword } from "../_shared/identity.ts";
 import { importLicenseKey, type LicenseInfo, licensePayload, signLicense } from "../_shared/license.ts";
 import { readSignedRequest } from "../_shared/device_request.ts";
 
@@ -18,21 +19,39 @@ Deno.serve(handler(async (req) => {
 
   const token = String(b.token ?? "");
   const storeId = String(b.store_id ?? "");
-  if (!b.password) throw new AppError("password_required", "اكتب كلمة مرور البقالة");
-
-  const db = serviceClient().schema("app");
+  const svc = serviceClient();
+  const db = svc.schema("app");
 
   // الرقم من جلسة واتساب (لا من الطلب)
   const { data: phone, error: pErr } = await db.rpc("restore_phone", { p_token: token });
   if (pErr) dbError(pErr);
 
-  // كلمة مرور البقالة = حساب المالك (المستخدم 1)
-  const anon = createClient(env("SUPABASE_URL"), env("SUPABASE_ANON_KEY"), { auth: { persistSession: false } });
-  const { error: signErr } = await anon.auth.signInWithPassword({
-    email: derivedEmail(String(phone), 1), password: String(b.password),
-  });
-  if (signErr) {
-    throw new AppError("password_wrong", "كلمة مرور البقالة غير صحيحة — من نسيها يتواصل مع الوكيل أو الدعم", 401);
+  // إذن الدعم «بلا كلمة مرور»: كلمة جديدة بدل القديمة
+  const { data: permit, error: permitErr } = await db.rpc("transfer_permit_for", { p_token: token, p_store: storeId });
+  if (permitErr) dbError(permitErr);
+  const resetPassword = Boolean(permit?.skip_password) && !b.password;
+
+  if (resetPassword) {
+    validatePassword(String(b.new_password ?? ""));
+  } else {
+    if (!b.password) throw new AppError("password_required", "اكتب كلمة مرور البقالة");
+    // كلمة مرور البقالة = حساب المالك (المستخدم 1)
+    const anon = createClient(env("SUPABASE_URL"), env("SUPABASE_ANON_KEY"), { auth: { persistSession: false } });
+    const { error: signErr } = await anon.auth.signInWithPassword({
+      email: derivedEmail(String(phone), 1), password: String(b.password),
+    });
+    if (signErr) {
+      throw new AppError("password_wrong", "كلمة مرور البقالة غير صحيحة — من نسيها يتواصل مع الوكيل أو الدعم", 401);
+    }
+  }
+
+  // قبل النقل: إن انقطع بعدها، إعادة المحاولة تكون بالكلمة الجديدة (الإذن يبقى حتى ينجح النقل)
+  if (resetPassword) {
+    const { data: owner, error: oErr } = await db.from("app_users")
+      .select("auth_user_id").eq("store_id", storeId).eq("role", "owner").single();
+    if (oErr || !owner?.auth_user_id) throw new AppError("owner_missing", "حساب المالك غير موجود — تواصل مع الدعم");
+    const { error: uErr } = await svc.auth.admin.updateUserById(owner.auth_user_id, { password: String(b.new_password) });
+    if (uErr) throw uErr;
   }
 
   const { data: info, error } = await db.rpc("local_transfer", {

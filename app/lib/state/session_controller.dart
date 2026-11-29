@@ -446,6 +446,7 @@ class SessionController extends ChangeNotifier {
     required Uint8List file,
     required String key,
     String? password,
+    String? newPassword,
     bool fromServer = false,
   }) async {
     if (kIsWeb) throw const AjilError('local_web', 'الاسترجاع على الجوال فقط');
@@ -455,12 +456,13 @@ class SessionController extends ChangeNotifier {
     final d = LocalBackup.decode(file, key);
     var p = d.profile;
     String? license;
-    if (password != null) {
+    if (password != null || newPassword != null) {
       // معرّف الجهاز الجديد يُحفظ قبل الطلب: إعادة المحاولة بعد انقطاع لا تُحسب نقلة ثانية
       final pendingKey = 'ajil.transfer_device.${p.storeId}';
       final deviceId = await storage.read(key: pendingKey) ?? const Uuid().v4();
       await storage.write(key: pendingKey, value: deviceId);
-      final r = await api.localTransfer(deviceId: deviceId, token: token, storeId: p.storeId, password: password);
+      final r = await api.localTransfer(
+          deviceId: deviceId, token: token, storeId: p.storeId, password: password, newPassword: newPassword);
       license = r['license'] as String;
       p = p.withDevice(deviceId);
     } else {

@@ -24,8 +24,16 @@ Future<void> main() async {
 SupabaseClient get _sb => Supabase.instance.client;
 PostgrestFilterBuilder<T> _rpc<T>(String fn, [Map<String, dynamic>? p]) => _sb.schema('app').rpc<T>(fn, params: p);
 
-void _err(BuildContext context, Object e) => ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(backgroundColor: context.adm.debt, content: Text(AjilError.parse(e is PostgrestException ? e.message : e).message)));
+void _err(BuildContext context, Object e) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+    backgroundColor: context.adm.debt,
+    content: Text(AjilError.parse(switch (e) {
+      PostgrestException() => e.message,
+      FunctionException(details: final Map d) => d,
+      _ => e,
+    }).message)));
+
+void _ok(BuildContext context, String msg) =>
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: context.adm.paid, content: Text(msg)));
 
 class AdminApp extends StatelessWidget {
   const AdminApp({super.key});
@@ -119,10 +127,12 @@ class _ShellState extends State<Shell> {
               NavigationRailDestination(icon: Icon(Icons.store_outlined), label: Text('البقالات')),
               NavigationRailDestination(icon: Icon(Icons.qr_code_2), label: Text('الأكواد')),
               NavigationRailDestination(icon: Icon(Icons.health_and_safety_outlined), label: Text('السلامة')),
+              NavigationRailDestination(icon: Icon(Icons.swap_horiz), label: Text('النقل')),
             ],
           ),
           const VerticalDivider(width: 1),
-          Expanded(child: [const SummaryPage(), const StoresPage(), const CodesPage(), const AlertsPage()][_i]),
+          Expanded(
+              child: [const SummaryPage(), const StoresPage(), const CodesPage(), const AlertsPage(), const TransfersPage()][_i]),
         ]),
       );
 }
@@ -338,6 +348,116 @@ class _StoresPageState extends State<StoresPage> {
     }
   }
 
+  /// إذن نقل لمرة واحدة (DECISIONS §6): صاحب البقالة يكمل من جواله عبر «استعادة بقالتي»
+  Future<void> _grantPermit(Map<String, dynamic> s) async {
+    final reason = TextEditingController();
+    var skipPassword = false;
+    var hours = 48;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: Text('سماح بنقل اشتراك ${s['name']}'),
+          content: SizedBox(
+            width: 420,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('تأكد من صاحب البقالة أولاً (الوكيل، اسم البقالة والمالك، تقريب الديون، أو البطاقة). '
+                  'بعد السماح يفتح «استعادة بقالتي» على جواله الجديد ويتحقق عبر واتساب على ${s['owner_phone']}.',
+                  style: TextStyle(color: context.adm.textMuted)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: reason,
+                decoration: const InputDecoration(labelText: 'السبب وكيف تأكدت منه (يُسجَّل)'),
+                maxLines: 2,
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: skipPassword,
+                onChanged: (v) => set(() => skipPassword = v ?? false),
+                title: const Text('نسي كلمة مرور البقالة'),
+                subtitle: const Text('لا تُطلب منه، ويختار كلمة جديدة عند النقل'),
+              ),
+              DropdownButtonFormField(
+                value: hours,
+                decoration: const InputDecoration(labelText: 'صالح لمدة'),
+                items: const [
+                  DropdownMenuItem(value: 24, child: Text('يوم')),
+                  DropdownMenuItem(value: 48, child: Text('يومين')),
+                  DropdownMenuItem(value: 168, child: Text('أسبوع')),
+                ],
+                onChanged: (v) => set(() => hours = v!),
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('سماح')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final r = await _rpc<dynamic>('admin_grant_transfer', {
+        'p_store': s['store_id'],
+        'p_reason': reason.text,
+        'p_skip_password': skipPassword,
+        'p_hours': hours,
+      });
+      if (!mounted) return;
+      final exp = intl.DateFormat('d MMMM، h:mm a', 'ar').format(DateTime.parse(r['expires_at']).toLocal());
+      _ok(context, 'سُمح بالنقل حتى $exp — يكمل صاحب البقالة من «استعادة بقالتي»');
+    } catch (e) {
+      if (mounted) _err(context, e);
+    }
+  }
+
+  /// فقد الرقم أو واتساب: الرقم الجديد يصير رقم البقالة ورقم الدخول
+  Future<void> _changePhone(Map<String, dynamic> s) async {
+    final phone = TextEditingController();
+    final reason = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('تغيير رقم ${s['name']}'),
+        content: SizedBox(
+          width: 420,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('الرقم الحالي: ${s['owner_phone']}. بعد التغيير: التحقق عبر واتساب واسترجاع النسخ والدخول '
+                '(له ولموظفيه) كلها بالرقم الجديد. تأكد من صاحب البقالة أولاً.',
+                style: TextStyle(color: context.adm.textMuted)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: phone,
+              textDirection: TextDirection.ltr,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(labelText: 'الرقم الجديد'),
+            ),
+            TextField(
+              controller: reason,
+              decoration: const InputDecoration(labelText: 'السبب وكيف تأكدت منه (يُسجَّل)'),
+              maxLines: 2,
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تغيير الرقم')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final r = await _sb.functions.invoke('admin-change-phone',
+          body: {'store_id': s['store_id'], 'new_phone': phone.text, 'reason': reason.text});
+      if (!mounted) return;
+      _ok(context, 'رقم البقالة الآن ${(r.data as Map)['phone']}');
+    } catch (e) {
+      if (mounted) _err(context, e);
+    }
+    await _load(); // حتى عند الفشل: الرقم قد يكون تغيّر وبقي تحديث حساب الدخول
+  }
+
   @override
   Widget build(BuildContext context) {
     final rows = (_rows ?? const <Map<String, dynamic>>[])
@@ -383,9 +503,17 @@ class _StoresPageState extends State<StoresPage> {
                               PopupMenuButton<String>(
                                 tooltip: 'إجراءات',
                                 icon: const Icon(Icons.more_vert, size: 20),
-                                onSelected: (a) => a == 'activate' ? _activate(r) : _toggleStatus(r),
+                                onSelected: (a) => switch (a) {
+                                  'activate' => _activate(r),
+                                  'permit' => _grantPermit(r),
+                                  'phone' => _changePhone(r),
+                                  _ => _toggleStatus(r),
+                                },
                                 itemBuilder: (_) => [
                                   const PopupMenuItem(value: 'activate', child: Text('تفعيل / تجديد الاشتراك')),
+                                  if (r['plan_code'] == 'local')
+                                    const PopupMenuItem(value: 'permit', child: Text('سماح بنقل الاشتراك لجوال جديد')),
+                                  const PopupMenuItem(value: 'phone', child: Text('تغيير رقم البقالة')),
                                   PopupMenuItem(
                                     value: 'status',
                                     child: Text(r['status'] == 'suspended' ? 'إعادة تفعيل البقالة' : 'إيقاف البقالة',
@@ -565,5 +693,90 @@ class _AlertsPageState extends State<AlertsPage> {
               ),
             ),
           ),
+      ]);
+}
+
+/// سجل نقل الاشتراكات وأذونات الدعم وتغييرات الرقم (DECISIONS §6)
+class TransfersPage extends StatefulWidget {
+  const TransfersPage({super.key});
+  @override
+  State<TransfersPage> createState() => _TransfersPageState();
+}
+
+class _TransfersPageState extends State<TransfersPage> {
+  List<Map<String, dynamic>>? _rows;
+  final _dt = intl.DateFormat('yyyy/MM/dd h:mm a', 'ar');
+
+  Future<void> _load() async {
+    try {
+      final r = await _rpc<List<dynamic>>('admin_transfers');
+      if (mounted) setState(() => _rows = List<Map<String, dynamic>>.from(r));
+    } catch (e) {
+      if (mounted) _err(context, e);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  (IconData, String, String) _describe(Map<String, dynamic> e) => switch (e['kind']) {
+        'transfer' => (
+            Icons.phonelink_setup,
+            e['via'] == 'support' ? 'نقل بإذن الدعم' : 'نقل ذاتي',
+            'من الجهاز ${e['from_letter'] ?? '—'} إلى ${e['to_letter']}${e['reason'] != null ? ' · ${e['reason']}' : ''}',
+          ),
+        'permit' => (
+            Icons.verified_user_outlined,
+            'إذن نقل${e['skip_password'] == true ? ' (بلا كلمة مرور)' : ''} — ${switch (e['state']) {
+              'active' => 'ساري حتى ${_dt.format(DateTime.parse(e['expires_at']).toLocal())}',
+              'used' => 'استُخدم',
+              'revoked' => 'أُلغي',
+              _ => 'انتهى',
+            }}',
+            '${e['reason']}',
+          ),
+        _ => (Icons.sim_card_outlined, 'تغيير الرقم', 'من ${e['old_phone']} إلى ${e['phone']} · ${e['reason']}'),
+      };
+
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(24), children: [
+        Row(children: [
+          const Expanded(child: Text('نقل الاشتراكات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+          IconButton(onPressed: _load, icon: const Icon(Icons.refresh), tooltip: 'تحديث'),
+        ]),
+        Text('نقلتان في السنة لكل بقالة ذاتياً؛ ما زاد بإذن من «البقالات» ← إجراءات ← «سماح بنقل الاشتراك».',
+            style: TextStyle(color: context.adm.textMuted)),
+        const SizedBox(height: 12),
+        if (_rows == null) const Center(child: CircularProgressIndicator()),
+        if (_rows != null && _rows!.isEmpty) Text('لا توجد عمليات نقل بعد', style: TextStyle(color: context.adm.textMuted)),
+        for (final e in _rows ?? const <Map<String, dynamic>>[])
+          Builder(builder: (context) {
+            final (icon, title, sub) = _describe(e);
+            final active = e['kind'] == 'permit' && e['state'] == 'active';
+            return Card(
+              child: ListTile(
+                leading: Icon(icon, color: active ? context.adm.paid : context.adm.textMuted),
+                title: Text('${e['store_name']} · $title'),
+                subtitle: Text('${_dt.format(DateTime.parse(e['at']).toLocal())} · ${e['phone']}\n$sub'),
+                isThreeLine: true,
+                trailing: active
+                    ? TextButton(
+                        onPressed: () async {
+                          try {
+                            await _rpc('admin_revoke_transfer_permit', {'p_id': e['id']});
+                            await _load();
+                          } catch (err) {
+                            if (context.mounted) _err(context, err);
+                          }
+                        },
+                        child: Text('إلغاء الإذن', style: TextStyle(color: context.adm.debt)),
+                      )
+                    : null,
+              ),
+            );
+          }),
       ]);
 }

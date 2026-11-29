@@ -56,20 +56,23 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
 
   Map<String, dynamic>? _storeOf(String storeId) => _stores.where((st) => st['store_id'] == storeId).firstOrNull;
 
-  /// بقالة مشتركة: نقل الاشتراك لهذا الجوال بكلمة مرور البقالة (DECISIONS §6). null = تراجع.
-  Future<({bool go, String? password})> _transferStep(Map<String, dynamic>? store) async {
-    if (store == null || store['licensed'] != true) return (go: true, password: null);
+  /// بقالة مشتركة: نقل الاشتراك لهذا الجوال بكلمة مرور البقالة (DECISIONS §6)، أو بإذن من الدعم.
+  /// [newPassword]: إذن الدعم «بلا كلمة مرور» — تختار كلمة جديدة.
+  Future<({bool go, String? password, String? newPassword})> _transferStep(Map<String, dynamic>? store) async {
+    if (store == null || store['licensed'] != true) return (go: true, password: null, newPassword: null);
     final left = (store['transfers_left'] as num?)?.toInt() ?? 0;
-    if (left <= 0) {
+    final permit = store['permit'] as Map<String, dynamic>?;
+    if (permit != null && permit['skip_password'] == true) return _newPasswordStep(store);
+    if (left <= 0 && permit == null) {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('استُخدمت نقلتا هذه السنة'),
-          content: const Text('نقل الاشتراك مسموح مرتين في السنة. للنقل مرة أخرى تواصل مع الوكيل أو الدعم بعد التأكد منك.'),
+          content: const Text('نقل الاشتراك مسموح مرتين في السنة. تواصل مع الوكيل أو الدعم: بعد التأكد منك يسمحون لك بالنقل، ثم ارجع إلى «استعادة بقالتي» وأكمل من هنا.'),
           actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسناً'))],
         ),
       );
-      return (go: false, password: null);
+      return (go: false, password: null, newPassword: null);
     }
     final c = TextEditingController();
     var hide = true;
@@ -78,9 +81,10 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
           title: const Text('نقل الاشتراك لهذا الجوال'),
-          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text('اشتراك «${store['store_name']}» ينتقل لهذا الجوال لبقية مدته، والجوال القديم يصير «قراءة فقط» '
-                'عند اتصاله بالإنترنت.\n\nمتبقٍ لك ${left == 1 ? 'نقلة واحدة' : 'نقلتان'} هذه السنة.'),
+                'عند اتصاله بالإنترنت.\n\n'
+                '${permit != null ? 'سمح لك الدعم بهذا النقل (لا يُحسب من نقلتي السنة).' : 'متبقٍ لك ${left == 1 ? 'نقلة واحدة' : 'نقلتان'} هذه السنة.'}'),
             const SizedBox(height: 14),
             TextField(
               controller: c,
@@ -98,7 +102,7 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
             const SizedBox(height: 6),
             Text('هي التي اخترتها عند شراء الاشتراك. نسيتها؟ تواصل مع الوكيل.',
                 style: TextStyle(fontSize: 13, color: context.ajil.textMuted)),
-          ]),
+          ])),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('رجوع')),
             FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('نقل واسترجاع')),
@@ -106,8 +110,55 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
         ),
       ),
     );
-    if (pw == null || pw.isEmpty) return (go: false, password: null);
-    return (go: true, password: pw);
+    if (pw == null || pw.isEmpty) return (go: false, password: null, newPassword: null);
+    return (go: true, password: pw, newPassword: null);
+  }
+
+  /// إذن الدعم بعد نسيان كلمة المرور: كلمة جديدة تصير كلمة مرور البقالة
+  Future<({bool go, String? password, String? newPassword})> _newPasswordStep(Map<String, dynamic> store) async {
+    final a = TextEditingController();
+    final b = TextEditingController();
+    String? err;
+    final pw = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: const Text('نقل الاشتراك بإذن الدعم'),
+          content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('سمح لك الدعم بنقل اشتراك «${store['store_name']}» لهذا الجوال، والجوال القديم يصير «قراءة فقط» '
+                'عند اتصاله بالإنترنت.\n\nاختر كلمة مرور جديدة للبقالة — تحتاجها لأي نقل قادم.'),
+            const SizedBox(height: 14),
+            TextField(
+              controller: a,
+              autofocus: true,
+              obscureText: true,
+              textDirection: TextDirection.ltr,
+              decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: b,
+              obscureText: true,
+              textDirection: TextDirection.ltr,
+              decoration: InputDecoration(labelText: 'تأكيد كلمة المرور', errorText: err),
+            ),
+          ])),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('رجوع')),
+            FilledButton(
+              onPressed: () {
+                if (a.text.length < 8) return setD(() => err = 'كلمة المرور 8 أحرف على الأقل');
+                if (a.text != b.text) return setD(() => err = 'كلمتا المرور غير متطابقتين');
+                Navigator.pop(ctx, a.text);
+              },
+              child: const Text('نقل واسترجاع'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (pw == null) return (go: false, password: null, newPassword: null);
+    return (go: true, password: null, newPassword: pw);
   }
 
   Future<void> _restoreSelected() async {
@@ -122,6 +173,7 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
           file: file,
           key: store['backup_key'] as String,
           password: step.password,
+          newPassword: step.newPassword,
           fromServer: true,
         );
     });
@@ -149,7 +201,7 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
         if (!step.go) return;
         final s = ref.read(sessionProvider);
         final key = await s.api.restoreKey(_token!, meta.storeId);
-        await s.restoreLocal(token: _token!, file: bytes, key: key, password: step.password);
+        await s.restoreLocal(token: _token!, file: bytes, key: key, password: step.password, newPassword: step.newPassword);
       });
 
   String _describe(BackupMeta m) {

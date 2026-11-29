@@ -332,16 +332,19 @@ class SupabaseRemoteApi implements RemoteApi {
       });
 
   /// نقل اشتراك الباقة المحلية لهذا الجوال (بعد التحقق عبر واتساب) ← {license, transfers_left}
+  /// [newPassword] بدل [password] فقط مع إذن من الدعم «بلا كلمة مرور» (نسيها)
   Future<Map<String, dynamic>> localTransfer({
     required String deviceId,
     required String token,
     required String storeId,
-    required String password,
+    String? password,
+    String? newPassword,
   }) =>
       _signedFn('local-transfer', deviceId, {
         'token': token,
         'store_id': storeId,
-        'password': password,
+        if (password != null) 'password': password,
+        if (newPassword != null) 'new_password': newPassword,
         'public_key': identity.publicKeySpkiB64,
         'device_key': identity.deviceKey,
       });
