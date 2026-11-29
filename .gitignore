@@ -32,3 +32,8 @@ pubspec_overrides.yaml
 
 # Node / Deno
 node_modules/
+
+# الإصدار والإنتاج (أسرار — لا تُرفع)
+release.env
+supabase/functions/.env.production
+release/
