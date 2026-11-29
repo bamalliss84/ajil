@@ -186,7 +186,7 @@ function render(d) {
   const head = el('div', 'card');
   const who = el('div', 'who');
   const info = el('div');
-  info.append(el('p', 'cname', d.customer_name), el('p', 'sub', 'كشف حساب حتى ' + timeFmt.format(new Date(d.generated_at))));
+  info.append(el('p', 'cname', d.customer_name), el('p', 'sub', (d.snapshot ? 'آخر تحديث من البقالة ' : 'كشف حساب حتى ') + timeFmt.format(new Date(d.generated_at))));
   who.append(el('div', 'avatar', (d.customer_name || '؟').trim().charAt(0)), info);
   head.append(who);
 

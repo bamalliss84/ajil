@@ -52,6 +52,13 @@ class AppLock extends ChangeNotifier with WidgetsBindingObserver {
     await _storage.write(key: _k('len'), value: '${pin.length}');
   }
 
+  /// يمسح PIN والبصمة للمستخدم الحالي (عند حذف البقالة المحلية)
+  Future<void> clearPin() async {
+    for (final k in ['pin', 'len', 'bio']) {
+      await _storage.delete(key: _k(k));
+    }
+  }
+
   Future<int> pinLength() async => int.tryParse(await _storage.read(key: _k('len')) ?? '') ?? 4;
 
   /// PBKDF2 مبسط: 20,000 جولة SHA-256 — يكفي لأن PIN لا يغادر الجوال

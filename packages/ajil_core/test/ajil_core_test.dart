@@ -427,4 +427,28 @@ void main() {
           throwsA(isA<AjilError>().having((e) => e.code, 'code', 'backup_corrupt')));
     });
   });
+
+  group('صورة الكشف للمحلية', () {
+    test('تستبعد الملغاة وقيودها والمرفوضة، وتحسب الإشارة', () {
+      final data = StatementSnapshot.data([
+        tx('1', TxKind.debt, '10000', at: DateTime(2026, 10, 5)),
+        tx('2', TxKind.payment, '5000', at: DateTime(2026, 11, 10)),
+        tx('3', TxKind.debt, '999', at: DateTime(2026, 11, 11)),
+        tx('4', TxKind.voided, '999', voided: '3', at: DateTime(2026, 11, 12)),
+        tx('5', TxKind.debt, '50', at: DateTime(2026, 11, 13), sync: SyncState.failed),
+        tx('6', TxKind.debt, '20', cur: 'SAR', at: DateTime(2026, 11, 14)),
+      ]);
+      final txs = data['transactions'] as List;
+      expect(txs.map((t) => t['signed']), ['10000', '-5000', '20']);
+      expect(data['balances'], [
+        {'currency': 'SAR', 'balance': '20'},
+        {'currency': 'YER', 'balance': '5000'},
+      ]);
+    });
+    test('رمز الرابط 22 حرفاً base64url', () {
+      final t = StatementSnapshot.newToken();
+      expect(RegExp(r'^[A-Za-z0-9_-]{22}$').hasMatch(t), isTrue);
+      expect(StatementSnapshot.newToken(), isNot(t));
+    });
+  });
 }

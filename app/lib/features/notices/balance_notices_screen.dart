@@ -82,6 +82,11 @@ class _BalanceNoticesScreenState extends ConsumerState<BalanceNoticesScreen> wit
       return;
     }
     if (b != null) await repo.clearNoticeBatch();
+    // تاريخ «الرصيد حتى» الافتراضي من إعدادات التنبيهات
+    if (s.settings?['balance_notice_as_of'] == 'month_end') {
+      final now = DateTime.now();
+      _asOf = DateTime(now.year, now.month, 0);
+    }
     if (widget.monthly) {
       final min = Decimal.tryParse('${s.settings?['monthly_claim_min'] ?? ''}');
       if (min != null && min > Decimal.zero) _min.text = _claimMin = min.toString();
@@ -202,6 +207,33 @@ class _BalanceNoticesScreenState extends ConsumerState<BalanceNoticesScreen> wit
   Future<void> _finish() async {
     await repoOf(ref).clearNoticeBatch();
     if (mounted) context.pop();
+  }
+
+  /// تغيير تاريخ الرصيد أثناء دفعة: تنتهي الدفعة (من استلموا يبقون مسجلين) ونعود للإعداد بتاريخ جديد
+  Future<void> _changeDate() async {
+    final f = ref.read(moneyFormatProvider);
+    final b = _batch!;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تغيير تاريخ الرصيد؟'),
+        content: Text('هذه الدفعة بتاريخ ${BalanceNotices.date(b.asOf, f)}. ستنتهي وتبدأ دفعة جديدة بالتاريخ الذي تختاره.\n'
+            'من استلموا (${b.sent.length}) يبقون مسجلين، ويمكنك تخطيهم بخيار «لم يستلم خلال …».'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('اختيار تاريخ جديد')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await repoOf(ref).clearNoticeBatch();
+    if (!mounted) return;
+    setState(() {
+      _batch = null;
+      _asOf = DateTime.now();
+      _phase = _Phase.setup;
+    });
+    await _reselect();
   }
 
   Future<void> _abandon() async {
@@ -497,10 +529,26 @@ class _BalanceNoticesScreenState extends ConsumerState<BalanceNoticesScreen> wit
             child: LinearProgressIndicator(value: total == 0 ? 0 : b.done / total, minHeight: 8),
           ),
           const SizedBox(height: 6),
-          Text('الرصيد حتى ${BalanceNotices.date(b.asOf, f)}',
-              style: TextStyle(fontSize: 12, color: context.ajil.textMuted)),
+          Row(children: [
+            Expanded(
+              child: Text(
+                  'الرصيد حتى ${BalanceNotices.date(b.asOf, f)}'
+                  '${DateUtils.isSameDay(b.startedAt, DateTime.now()) ? '' : ' · بدأت الدفعة ${BalanceNotices.date(b.startedAt, f)}'}',
+                  style: TextStyle(fontSize: 12, color: context.ajil.textMuted)),
+            ),
+            LinkText('تغيير التاريخ', onTap: _changeDate, size: 13, weight: FontWeight.w500),
+          ]),
         ]),
       ),
+      if (DateTime.now().difference(b.startedAt).inDays >= 3)
+        InfoStrip(
+          margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          icon: Icons.history_rounded,
+          bg: context.ajil.pendingBg,
+          fg: context.ajil.pendingText,
+          text: 'هذه دفعة قديمة لم تكتمل — الأرصدة فيها حتى ${BalanceNotices.date(b.asOf, f)}. '
+              'لإرسال الأرصدة الحالية اضغط «تغيير التاريخ».',
+        ),
       SectionCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [

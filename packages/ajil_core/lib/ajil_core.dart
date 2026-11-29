@@ -15,3 +15,4 @@ export 'src/reports.dart';
 export 'src/local_trial.dart';
 export 'src/license.dart';
 export 'src/backup.dart';
+export 'src/statement_snapshot.dart';

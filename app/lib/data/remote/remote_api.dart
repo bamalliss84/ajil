@@ -166,6 +166,31 @@ class SupabaseRemoteApi implements RemoteApi {
   }
 
   /// باقتي: الاسم والحدود والمستخدم منها {limits: {branches, users, devices}, used: {...}} — بلا أسعار
+  // ---------------- حذف الحساب (Google Play) ----------------
+  Future<Map<String, dynamic>?> myDeletionRequest() async {
+    try {
+      return await _rpc<Map<String, dynamic>?>('my_deletion_request');
+    } catch (e) {
+      _rethrow(e);
+    }
+  }
+
+  Future<void> requestAccountDeletion(String? reason) async {
+    try {
+      await _rpc('request_account_deletion', {'p_reason': reason});
+    } catch (e) {
+      _rethrow(e);
+    }
+  }
+
+  Future<void> cancelAccountDeletion() async {
+    try {
+      await _rpc('cancel_account_deletion');
+    } catch (e) {
+      _rethrow(e);
+    }
+  }
+
   Future<Map<String, dynamic>> myPlan() async {
     try {
       return await _rpc<Map<String, dynamic>>('my_plan');
@@ -350,6 +375,10 @@ class SupabaseRemoteApi implements RemoteApi {
         'public_key': identity.publicKeySpkiB64,
         'device_key': identity.deviceKey,
       });
+
+  /// رابط الكشف للباقة المحلية: رفع صور كشوف الزبائن (إضافة مدفوعة) ← {saved}
+  Future<Map<String, dynamic>> statementSnapshot(String deviceId, List<Map<String, dynamic>> items) =>
+      _signedFn('statement-snapshot', deviceId, {'items': items});
 
   /// تحديث الترخيص أو تجديده بكود ← {license} | {revoked: true} | {cloud: true}
   Future<Map<String, dynamic>> licenseRefresh(String deviceId, {String? code}) =>

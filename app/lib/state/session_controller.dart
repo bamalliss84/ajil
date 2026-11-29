@@ -17,6 +17,7 @@ import '../data/remote/remote_api.dart';
 import '../data/repository.dart';
 import '../data/sync_engine.dart';
 import '../security/app_lock.dart';
+import '../services/statement_links.dart';
 import '../services/notifications.dart';
 import '../data/local/mappers.dart';
 import '../services/license_verifier.dart';
@@ -240,6 +241,7 @@ class SessionController extends ChangeNotifier {
     'reminder_template':
         'السلام عليكم {الاسم}، نذكّرك بأن رصيدك لدى {البقالة} هو {المبلغ}. كشف حسابك: {الرابط}. شكراً لتعاملك معنا.',
     'employees_can_send_notices': false,
+    'balance_notice_as_of': 'today',
   };
 
   Future<Map<String, dynamic>> _readLocalSettings() async {
@@ -414,6 +416,7 @@ class SessionController extends ChangeNotifier {
         );
         await b.markUploaded();
         uploaded = true;
+        unawaited(StatementLinks.refreshAll(this).catchError((_) {})); // روابط الكشف (إضافة المحلية)
       } catch (e) {
         error = e;
       }
@@ -795,6 +798,38 @@ class SessionController extends ChangeNotifier {
 
   /// الخروج: الانتقال لفرع آخر يكون بالخروج ثم الدخول.
   /// البقالة المحلية لا خروج منها (لا حساب تعود إليه) — القفل برمز PIN يكفي
+  /// حذف البقالة المحلية من هذا الجوال (لا رجعة): تُمسح القاعدة والملف التعريفي ورمز PIN.
+  /// النسخ على الخادم تُحذف بطلب للدعم (حذف الحساب). لا يمدد التجربة: التجربة مرة لكل جوال عند الخادم عند التفعيل.
+  Future<void> deleteLocalStore() async {
+    if (!isLocal) return;
+    _clockTimer?.cancel();
+    await drive?.disconnect().catchError((_) {});
+    final d = db;
+    if (d != null) {
+      await d.transaction(() async {
+        for (final t in d.allTables) {
+          await d.delete(t).go();
+        }
+      });
+      await d.close();
+    }
+    await LocalStoreProfile.clear(storage);
+    await lock.clearPin();
+    lock.detach();
+    db = null;
+    repo = null;
+    backup = null;
+    drive = null;
+    driveEmail = null;
+    license = null;
+    trial = null;
+    local = null;
+    session = null;
+    settings = null;
+    stage = SessionStage.loggedOut;
+    notifyListeners();
+  }
+
   Future<void> logout({bool wipeLocal = false}) async {
     if (isLocal) {
       lock.lock();

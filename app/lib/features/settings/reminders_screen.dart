@@ -46,6 +46,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
         'employee_void_hours': _s!['employee_void_hours'],
         'reminder_template': _tpl.text.trim(),
         'employees_can_send_notices': _s!['employees_can_send_notices'] == true,
+        'balance_notice_as_of': _s!['balance_notice_as_of'] == 'month_end' ? 'month_end' : 'today',
       });
       if (mounted) showOk(context, 'تم حفظ الإعدادات');
     } catch (e) {
@@ -197,6 +198,25 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
                 padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   const CardTitle('إرسال الأرصدة للزبائن', divider: false),
+                  LabeledField(
+                    label: 'تاريخ «الرصيد حتى» الافتراضي',
+                    child: DropdownButtonFormField<String>(
+                      value: s['balance_notice_as_of'] == 'month_end' ? 'month_end' : 'today',
+                      isExpanded: true,
+                      style: dd,
+                      icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                      decoration: const InputDecoration(contentPadding: ddPad),
+                      items: const [
+                        DropdownMenuItem(value: 'today', child: Text('يوم الإرسال (الرصيد الحالي)')),
+                        DropdownMenuItem(value: 'month_end', child: Text('نهاية الشهر الماضي (كشف شهري)')),
+                      ],
+                      onChanged: owner ? (v) => setState(() => s['balance_notice_as_of'] = v) : null,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text('يمكنك تغييره عند كل إرسال، وأثناء دفعة لم تكتمل من «تغيير التاريخ».',
+                      style: TextStyle(fontSize: 12, color: context.ajil.textMuted)),
+                  const SizedBox(height: 8),
                   if (!local)
                     CheckRow(
                       label: 'السماح للموظفين بإرسال الأرصدة',

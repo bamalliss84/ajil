@@ -163,6 +163,11 @@ class SettingsScreen extends ConsumerWidget {
             _tile(context, Icons.support_agent_outlined, 'الدعم الفني (واتساب)',
                 () => launchUrl(Uri.parse('https://wa.me/${AppConfig.supportWhatsapp}'), mode: LaunchMode.externalApplication)),
         ]),
+        if (w.isOwner)
+          _group(context, [
+            _tile(context, Icons.no_accounts_outlined, 'حذف الحساب', () => context.push('/settings/delete-account'),
+                color: context.ajil.debt),
+          ]),
         if (w.local)
           _group(context, [_tile(context, Icons.lock_outline_rounded, 'قفل التطبيق الآن', () => s.logout())])
         else
@@ -396,11 +401,19 @@ class _PlanUsage extends ConsumerWidget {
           return '$label ${used[key]}${l == null ? '' : ' من $l'}';
         }
 
+        const names = {'branch': 'فرع', 'user': 'مستخدم', 'device': 'جهاز', 'statement_link': 'رابط الكشف'};
+        final addons = [
+          for (final a in (p['addons'] as List? ?? const []))
+            if (names[a['kind']] != null)
+              '${a['kind'] == 'statement_link' ? '' : '+${a['qty']} '}${names[a['kind']]}'
+                  ' حتى ${(a['expires_at'] as String).substring(0, 10)}',
+        ];
         return Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
           child: Text(
-            [part('branches', 'الفروع'), part('users', 'المستخدمون'), part('devices', 'الأجهزة')].join(' · '),
-            style: TextStyle(fontSize: 12.5, color: context.ajil.textMuted),
+            [part('branches', 'الفروع'), part('users', 'المستخدمون'), part('devices', 'الأجهزة')].join(' · ') +
+                (addons.isEmpty ? '' : '\nإضافات: ${addons.join('، ')}'),
+            style: TextStyle(fontSize: 12.5, color: context.ajil.textMuted, height: 1.6),
           ),
         );
       },

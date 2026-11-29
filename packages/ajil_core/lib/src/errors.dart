@@ -52,7 +52,8 @@ class AjilError implements Exception {
     'trial_expired', 'code_not_local', 'store_exists', 'license_invalid', 'device_revoked', 'otp_wrong', 'password_weak',
     'transfer_limit', 'transfer_not_found', 'transfer_cloud', 'transfer_required', 'password_wrong', 'password_required',
     'device_key_required', 'phone_invalid', 'reason_required', 'permit_hours', 'store_not_found', 'auth_update_failed', 'reset_needs_support', 'account_locked', 'lost_at_invalid', 'device_not_found', 'not_locked',
-    'owner_missing',
+    'owner_missing', 'addon_required', 'addon_invalid', 'addon_qty_invalid', 'addon_months_invalid', 'addon_not_needed', 'addon_needs_cloud', 'addon_not_found',
+    'no_subscription', 'snapshot_invalid', 'no_request',
   };
 
   @override

@@ -141,6 +141,8 @@ class LocalStoreProfile {
     }
   }
 
+  static Future<void> clear(FlutterSecureStorage s) => s.delete(key: _key);
+
   Future<void> write(FlutterSecureStorage s) => s.write(key: _key, value: jsonEncode(toJson()));
 
   /// بريد Google صحيح الشكل (اختياري)

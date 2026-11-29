@@ -46,7 +46,7 @@ class _StatementLinkSheetState extends ConsumerState<StatementLinkSheet> {
     if (cached != null) {
       if (mounted) setState(() => (_token = cached, _loading = false));
       // تحديث صامت: لو جدّد جوال آخر الرابط نأخذ الجديد
-      if (s.online) {
+      if (s.online || s.isLocal) {
         try {
           final fresh = await StatementLinks.fetch(s, widget.customer.id);
           if (mounted) setState(() => _token = fresh);
@@ -124,6 +124,11 @@ class _StatementLinkSheetState extends ConsumerState<StatementLinkSheet> {
               child: SelectableText(url,
                   textDirection: TextDirection.ltr, maxLines: 2, style: TextStyle(fontSize: 13, color: context.ajil.text)),
             ),
+            if (s.isLocal) ...[
+              const SizedBox(height: 8),
+              Text('الكشف يُحدَّث على الصفحة عند كل فتح لهذه النافذة أو إرسال رصيد، وبعد النسخة اليومية — يحتاج اتصالاً.',
+                  style: TextStyle(fontSize: 12, color: context.ajil.textMuted)),
+            ],
             const SizedBox(height: 12),
             Row(children: [
               Expanded(
@@ -148,7 +153,7 @@ class _StatementLinkSheetState extends ConsumerState<StatementLinkSheet> {
             if (canRegenerate) ...[
               const SizedBox(height: 6),
               TextButton.icon(
-                onPressed: s.online ? _regenerate : () => showError(context, 'offline: تجديد الرابط يحتاج اتصالاً بالإنترنت'),
+                onPressed: s.online || s.isLocal ? _regenerate : () => showError(context, 'offline: تجديد الرابط يحتاج اتصالاً بالإنترنت'),
                 icon: Icon(Icons.autorenew_rounded, color: context.ajil.debt),
                 label: Text('تجديد الرابط (يُبطل القديم)', style: TextStyle(color: context.ajil.debt)),
               ),

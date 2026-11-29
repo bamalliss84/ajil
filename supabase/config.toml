@@ -461,3 +461,6 @@ verify_jwt = false               # استعادة بقالتي على جوال �
 
 [functions.local-transfer]
 verify_jwt = false               # نقل الاشتراك لجوال جديد: واتساب + كلمة المرور + توقيع الجهاز
+
+[functions.statement-snapshot]
+verify_jwt = false               # رابط الكشف للمحلية: طلب موقّع بمفتاح الجهاز
