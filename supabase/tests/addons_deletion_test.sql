@@ -16,17 +16,17 @@
 \set tok 'AbCdEfGhIjKlMnOpQrStUv'
 
 insert into auth.users (id, instance_id, aud, role, email) values
-  (:'au', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'u1.777796001@users.ajil.app'),
-  (:'lu', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'u1.777796002@users.ajil.app');
+  (:'au', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'u1.777795901@users.ajil.app'),
+  (:'lu', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'u1.777795902@users.ajil.app');
 insert into auth.sessions (id, user_id) values ('00000000-0000-0000-0000-0000000ad5a1', :'au');
 
 -- بقالة سحابية (تجربة: 3 فروع، 5 مستخدمين، 5 أجهزة)
-select app.create_store('بقالة الإضافات', '777796001', 'سالم', :'au', 'adk-1') as st \gset
+select app.create_store('بقالة الإضافات', '777795901', 'سالم', :'au', 'adk-1') as st \gset
 select id as ow from app.app_users where store_id = :'st' and user_no = 1 \gset
 select id as br from app.branches where store_id = :'st' \gset
 
 -- بقالة محلية (آجِل جوال): جهاز واحد
-select app.create_store('بقالة محلية', '777796002', 'هادي', :'lu', 'adk-2') as ls \gset
+select app.create_store('بقالة محلية', '777795902', 'هادي', :'lu', 'adk-2') as ls \gset
 select id as low from app.app_users where store_id = :'ls' and user_no = 1 \gset
 insert into app.subscriptions (store_id, plan_code, starts_at, expires_at, activated_by)
 values (:'ls', 'local', now(), now() + interval '1 year', 'test');
