@@ -22,6 +22,7 @@ import 'features/promises/promise_screen.dart';
 import 'features/receipt/receipt_screen.dart';
 import 'features/reports/reports_screen.dart';
 import 'features/settings/devices_screen.dart';
+import 'features/settings/security_alerts_screen.dart';
 import 'features/settings/employees_screen.dart';
 import 'features/settings/reminders_screen.dart';
 import 'features/settings/settings_screen.dart';
@@ -104,6 +105,7 @@ class _AjilAppState extends ConsumerState<AjilApp> {
         GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
         GoRoute(path: '/settings/reminders', builder: (_, __) => const RemindersScreen()),
         GoRoute(path: '/settings/devices', builder: (_, __) => const DevicesScreen()),
+        GoRoute(path: '/settings/security', builder: (_, __) => const SecurityAlertsScreen()),
         GoRoute(path: '/settings/employees', builder: (_, __) => const EmployeesScreen()),
         GoRoute(path: '/settings/theme', builder: (_, __) => const ThemeScreen()),
       ],

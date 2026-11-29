@@ -101,6 +101,7 @@ class SettingsScreen extends ConsumerWidget {
             _tile(context, Icons.notifications_active_outlined, 'التنبيهات والتحصيل', () => context.push('/settings/reminders')),
             _tile(context, Icons.people_alt_outlined, 'الموظفون', () => context.push('/settings/employees')),
             _tile(context, Icons.phonelink_setup_outlined, 'الأجهزة', () => context.push('/settings/devices')),
+            _tile(context, Icons.gpp_maybe_outlined, 'تنبيهات الأمان', () => context.push('/settings/security')),
             _tile(context, Icons.store_outlined, 'الفروع والعملات', () => _storeSheet(context, ref)),
           ]),
         Padding(

@@ -468,6 +468,164 @@ class _StoresPageState extends State<StoresPage> {
     }
   }
 
+  /// سبب مكتوب (يُسجَّل) — null = تراجع
+  Future<String?> _askReason(String title, String hint, {Widget? extra}) async {
+    final c = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: 420,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(hint, style: TextStyle(color: context.adm.textMuted)),
+            const SizedBox(height: 12),
+            if (extra != null) extra,
+            TextField(controller: c, maxLines: 2, decoration: const InputDecoration(labelText: 'السبب وكيف تأكدت منه (يُسجَّل)')),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تأكيد')),
+        ],
+      ),
+    );
+    return ok == true ? c.text : null;
+  }
+
+  /// أجهزة البقالة (DECISIONS §9ب): الإبلاغ عن جهاز مسروق عبر الدعم، ورفع قفل الـ 24 ساعة
+  Future<void> _devices(Map<String, dynamic> s) async {
+    Map<String, dynamic>? data;
+    var loading = false;
+    final dt = intl.DateFormat('d/M h:mm a', 'ar');
+    Future<void> load(void Function(void Function()) set) async {
+      loading = true;
+      try {
+        final r = await _rpc<dynamic>('admin_store_devices', {'p_store': s['store_id']});
+        set(() => data = (r as Map).cast<String, dynamic>());
+      } catch (e) {
+        if (mounted) _err(context, e);
+      } finally {
+        loading = false;
+      }
+    }
+
+    String state(Map<String, dynamic> d) {
+      if (d['stolen_at'] != null) {
+        final by = switch (d['stolen_by']) { 'support' => 'بإبلاغ الدعم', 'restore' => 'من الاسترجاع', _ => 'بإبلاغ المالك' };
+        final q = (d['quarantined'] ?? 0) as num;
+        return 'مسروق ($by) — فُقد ${dt.format(DateTime.parse(d['lost_at']).toLocal())}${q > 0 ? ' · $q في الحجر' : ''}';
+      }
+      if (d['revoked_at'] != null) return 'ملغى';
+      if (d['approved'] != true) return 'بانتظار الاعتماد';
+      if (d['last_sync_at'] == null) return 'لم يتزامن';
+      return 'آخر مزامنة ${dt.format(DateTime.parse(d['last_sync_at']).toLocal())}';
+    }
+
+    Future<void> report(Map<String, dynamic> d, void Function(void Function()) set) async {
+      var hours = 0;
+      final reason = await _askReason(
+        'إبلاغ عن «${d['label'] ?? 'الجهاز'}» مسروقاً',
+        'يُوقف الجهاز، ويخرج كل مستخدمي البقالة من كل الأجهزة، ويُحجز ما يرفعه، وقفل 24 ساعة. '
+            'المالك يراجع المحجوز من تطبيقه.',
+        extra: StatefulBuilder(
+          builder: (_, setH) => DropdownButtonFormField<int>(
+            value: hours,
+            decoration: const InputDecoration(labelText: 'متى فُقد؟'),
+            items: const [
+              DropdownMenuItem(value: 0, child: Text('الآن')),
+              DropdownMenuItem(value: 1, child: Text('قبل ساعة')),
+              DropdownMenuItem(value: 3, child: Text('قبل 3 ساعات')),
+              DropdownMenuItem(value: 12, child: Text('قبل 12 ساعة')),
+              DropdownMenuItem(value: 24, child: Text('أمس')),
+            ],
+            onChanged: (v) => setH(() => hours = v ?? 0),
+          ),
+        ),
+      );
+      if (reason == null) return;
+      try {
+        final r = await _rpc<dynamic>('admin_report_stolen', {
+          'p_device': d['id'],
+          'p_lost_at': DateTime.now().subtract(Duration(hours: hours)).toUtc().toIso8601String(),
+          'p_reason': reason,
+        });
+        if (mounted) _ok(context, 'تم الإبلاغ — خرجت ${r['signed_out']} جلسة');
+        await load(set);
+      } catch (e) {
+        if (mounted) _err(context, e);
+      }
+    }
+
+    Future<void> unlock(void Function(void Function()) set) async {
+      final reason = await _askReason('رفع القفل', 'تأكد أن من يطلب هو صاحب البقالة فعلاً.');
+      if (reason == null) return;
+      try {
+        await _rpc<dynamic>('admin_unlock', {'p_store': s['store_id'], 'p_reason': reason});
+        if (mounted) _ok(context, 'رُفع القفل');
+        await load(set);
+      } catch (e) {
+        if (mounted) _err(context, e);
+      }
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+        if (data == null && !loading) load(set);
+        final devices = (data?['devices'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+        final locked = data?['locked_until'];
+        return AlertDialog(
+          title: Text('أجهزة ${s['name']}'),
+          content: SizedBox(
+            width: 540,
+            child: data == null
+                ? const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()))
+                : SingleChildScrollView(
+                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      if (locked != null)
+                        Card(
+                          color: context.adm.debtBg,
+                          child: ListTile(
+                            leading: Icon(Icons.lock_clock, color: context.adm.debt),
+                            title: Text('مقفلة حتى ${dt.format(DateTime.parse(locked).toLocal())}'),
+                            subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              const Text('بعد بلاغ سرقة: لا نقل ذاتي ولا اعتماد أجهزة جديدة'),
+                              TextButton.icon(
+                                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                                onPressed: () => unlock(set),
+                                icon: const Icon(Icons.lock_open, size: 18),
+                                label: const Text('رفع القفل'),
+                              ),
+                            ]),
+                          ),
+                        ),
+                      if (devices.isEmpty) Text('لا أجهزة', style: TextStyle(color: context.adm.textMuted)),
+                      for (final d in devices)
+                        ListTile(
+                          leading: CircleAvatar(child: Text('${d['letter'] ?? '?'}')),
+                          title: Text('${d['label'] ?? 'جهاز'}'),
+                          subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(state(d),
+                                style: TextStyle(color: d['stolen_at'] != null ? context.adm.debt : context.adm.textMuted)),
+                            if (d['stolen_at'] == null && d['revoked_at'] == null)
+                              TextButton.icon(
+                                style: TextButton.styleFrom(padding: EdgeInsets.zero, foregroundColor: context.adm.debt),
+                                onPressed: () => report(d, set),
+                                icon: const Icon(Icons.phonelink_erase, size: 18),
+                                label: const Text('إبلاغ عن سرقة'),
+                              ),
+                          ]),
+                        ),
+                    ]),
+                  ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق'))],
+        );
+      }),
+    );
+  }
+
   /// فقد الرقم أو واتساب: الرقم الجديد يصير رقم البقالة ورقم الدخول
   Future<void> _changePhone(Map<String, dynamic> s) async {
     final phone = TextEditingController();
@@ -564,6 +722,7 @@ class _StoresPageState extends State<StoresPage> {
                                   'permit' => _grantPermit(r),
                                   'phone' => _changePhone(r),
                                   'reset' => _grantReset(r),
+                                  'devices' => _devices(r),
                                   _ => _toggleStatus(r),
                                 },
                                 itemBuilder: (_) => [
@@ -571,6 +730,7 @@ class _StoresPageState extends State<StoresPage> {
                                   if (r['plan_code'] == 'local')
                                     const PopupMenuItem(value: 'permit', child: Text('سماح بنقل الاشتراك لجوال جديد')),
                                   const PopupMenuItem(value: 'reset', child: Text('سماح باستعادة كلمة المرور')),
+                                  const PopupMenuItem(value: 'devices', child: Text('الأجهزة والإبلاغ عن سرقة')),
                                   const PopupMenuItem(value: 'phone', child: Text('تغيير رقم البقالة')),
                                   PopupMenuItem(
                                     value: 'status',
@@ -798,11 +958,17 @@ class _TransfersPageState extends State<TransfersPage> {
           ),
         'stolen' => (
             Icons.phonelink_erase,
-            'بلاغ جوال مسروق أو مفقود (${e['letter']})',
+            'بلاغ جوال مسروق أو مفقود (${e['letter']}) — ${switch (e['by']) {
+              'support' => 'من الدعم',
+              'restore' => 'من الاسترجاع',
+              _ => 'من المالك',
+            }}',
             'فُقد ${_dt.format(DateTime.parse(e['lost_at']).toLocal())}'
                 '${e['locked_until'] != null && DateTime.parse(e['locked_until']).isAfter(DateTime.now()) ? ' · مقفل حتى ${_dt.format(DateTime.parse(e['locked_until']).toLocal())}' : ''}'
-                '${(e['quarantined'] ?? 0) > 0 ? ' · ${e['quarantined']} حركة في الحجر' : ''}',
+                '${(e['quarantined'] ?? 0) > 0 ? ' · ${e['quarantined']} حركة في الحجر' : ''}'
+                '${e['reason'] != null ? ' · ${e['reason']}' : ''}',
           ),
+        'unlock' => (Icons.lock_open, 'رفع القفل', '${e['reason']}'),
         _ => (Icons.sim_card_outlined, 'تغيير الرقم', 'من ${e['old_phone']} إلى ${e['phone']} · ${e['reason']}'),
       };
 

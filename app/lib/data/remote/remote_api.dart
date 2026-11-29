@@ -523,6 +523,23 @@ class SupabaseRemoteApi implements RemoteApi {
     }
   }
 
+  // ---- الإنذار المبكر (للمالك) ----
+  Future<List<Map<String, dynamic>>> securityFlags({int days = 7}) async {
+    try {
+      return List<Map<String, dynamic>>.from(await _rpc('security_flags', {'p_days': days}));
+    } catch (e) {
+      _rethrow(e);
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> activityLog({int days = 7}) async {
+    try {
+      return List<Map<String, dynamic>>.from(await _rpc('activity_log', {'p_days': days}));
+    } catch (e) {
+      _rethrow(e);
+    }
+  }
+
   Future<Map<String, dynamic>> stolenReview(String deviceId) async {
     try {
       return Map<String, dynamic>.from(await _rpc('stolen_review', {'p_device': deviceId}));
