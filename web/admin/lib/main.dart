@@ -195,7 +195,13 @@ class _ShellState extends State<Shell> {
         gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [a.header, a.headerDeep]),
       ),
       child: SafeArea(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        // يتمرر على الشاشات القصيرة (جوال بالعرض، نافذة صغيرة) حتى تبقى كل الصفحات قابلة للوصول
+        child: LayoutBuilder(
+          builder: (context, box) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: box.maxHeight),
+              child: IntrinsicHeight(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
             child: Row(children: [
@@ -264,7 +270,11 @@ class _ShellState extends State<Shell> {
               ]),
             ]),
           ),
-        ]),
+                ]),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
