@@ -345,12 +345,14 @@ class SupabaseRemoteApi implements RemoteApi {
     required PhoneProof proof,
     required String password,
     required String code,
+    bool cloud = false,
   }) =>
       _signedFn('local-activate', store['device_id'] as String, {
         'phone': phone,
         ...proof.toBody(otpField: 'otp'),
         'password': password,
         'code': code,
+        if (cloud) 'cloud': true,
         'public_key': identity.publicKeySpkiB64,
         'device_key': identity.deviceKey,
         'store': store,
@@ -554,6 +556,15 @@ class SupabaseRemoteApi implements RemoteApi {
   Future<void> updateStore(String storeId, Map<String, dynamic> values) async {
     try {
       await _t('stores').update(values).eq('id', storeId);
+    } catch (e) {
+      _rethrow(e);
+    }
+  }
+
+  /// الترقية من «آجِل جوال»: يتأكد أن الباقة السارية سحابية ويسجّل وقت الترقية ← {plan_code, plan_name, expires_at}
+  Future<Map<String, dynamic>> startCloudUpgrade() async {
+    try {
+      return await _rpc<Map<String, dynamic>>('start_cloud_upgrade');
     } catch (e) {
       _rethrow(e);
     }

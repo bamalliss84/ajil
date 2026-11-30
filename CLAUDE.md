@@ -63,7 +63,7 @@ cd app && flutter pub get && flutter test && flutter run
 
 ## الحالة الحالية
 - ✅ المرحلة 0: التحليل والتصميم (8 شاشات)
-- ✅ المرحلة 1: قاعدة البيانات — 26 migrations و **575 اختبارات ناجحة** (`supabase/tests/`، تُشغَّل داخل حاوية `supabase_db_ajil` لأن psql غير مثبت على Windows)، pg_cron مفعّل ومجدول
+- ✅ المرحلة 1: قاعدة البيانات — 27 migrations و **603 اختبارات ناجحة** (`supabase/tests/`، تُشغَّل داخل حاوية `supabase_db_ajil` لأن psql غير مثبت على Windows)، pg_cron مفعّل ومجدول
 - ✅ تقوية العزل (migration 12 + `isolation_test.sql`): الوعد يتحقق من الزبون، `created_by` من التوكن، الموظف الموقوف يفقد الوصول فوراً، EXECUTE مسحوبة من public/anon (كل دالة جديدة في `app` تحتاج `revoke execute … from public, anon`)، `current_subscription` لبقالتي فقط، OTP والأكواد بـ `gen_random_bytes`
 - ✅ المرحلة 2.1: Edge Functions — send-otp, register-store, add-employee, reset-password, sync-push — مجرّبة محلياً بـ curl + 6 اختبارات للمنطق المشترك
 - ✅ المرحلة 2.2: `packages/ajil_core` — 49 اختباراً ناجحاً
@@ -94,6 +94,7 @@ cd app && flutter pub get && flutter test && flutter run
 - ✅ **تجهيز Google Play**: مفتاح الرفع `app/android/upload-keystore.jks` + `key.properties` (خارج git — احفظ نسخة)، targetSdk 35، 1.0.0+1، `scripts/build-release.ps1` (من `release.env`) و`scripts/deploy-cloud.ps1 -ProjectRef … -NewLicenseKeys`
 - ✅ **PDF:** كل ملفات PDF تأخذ الخط من `services/pdf_fonts.dart` (`PdfFonts.theme()`) — يصلح الياء المنفصلة («شاي») الناقصة في Tajawal. `flutter test` 35
 - ✅ **«الباقات والترقية»** (الإعدادات): الباقات بحدودها ومميزاتها بلا أسعار (`PlanCatalog` في ajil_core)، «اطلب هذه الباقة» عبر واتساب الدعم، و«عندي كود». زر «الباقات» في أخطاء حدود الباقة. صفحة التعريف بالباقات الأربع. ajil_core 67
+- ✅ **الترقية لسحابية من التطبيق** (migration 27 + `cloud_upgrade_test.sql`، **603 اختبار SQL**): الإعدادات ← «الترقية لسحابية»: كلمة مرور البقالة + كود سحابة (أو تفعيل الدعم ← `cloudReady`)، أو من التجربة بالتحقق + كود (`local-activate` بـ `cloud: true`). `app.start_cloud_upgrade` ثم `_convertToCloud`: الحركات المحلية تُرقَّم باسم هذا الجهاز (`CloudUpgrade.uploadOrder`) وتُرفع بالمزامنة العادية على القاعدة نفسها. دفتر ما قبل الترقية لا يظهر في تنبيهات الأمان. مُجرَّب على الجوال (من التجربة). ajil_core 71
 - ⏭️ التفاصيل والخطوات: `docs/NEXT_TASKS.md`
 
 حدّث هذا القسم و `docs/NEXT_TASKS.md` في نهاية كل جلسة عمل.

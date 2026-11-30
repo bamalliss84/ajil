@@ -74,6 +74,15 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
     return Scaffold(
       appBar: const AjilHeader(title: 'الباقات والترقية', titleSize: 19),
       body: ListView(padding: const EdgeInsets.only(bottom: 28), children: [
+        if (s.cloudReady)
+          InfoStrip(
+            margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+            icon: Icons.cloud_done_outlined,
+            bg: t.paidBg,
+            fg: t.paidDark,
+            text: 'تم تفعيل باقة سحابية لبقالتك — أكمل الترقية لرفع دفترك.',
+            action: ('أكمل', () => context.push('/settings/cloud-upgrade')),
+          ),
         if (current == 'trial' || expired)
           InfoStrip(
             margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
@@ -130,7 +139,10 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
             isCurrent: p.code == current && !expired,
             startsOn: _upcoming?['plan_code'] == p.code ? _date(_upcoming!['starts_at']) : null,
             note: w.local && p.isCloud
-                ? 'الترقية من «آجِل جوال» عبر الدعم: تُرفع بياناتك للسحابة ويُخصم ما بقي من اشتراكك.'
+                ? 'عند الترقية يُرفع دفترك كما هو للسحابة. عندك كود؟ «الترقية لسحابية». اشتريت عبر الدعم؟ يُخصم ما بقي من اشتراكك.'
+                : null,
+            onUpgrade: w.local && p.isCloud && w.isOwner && !s.licenseRevoked
+                ? () => context.push('/settings/cloud-upgrade')
                 : null,
             onRequest: w.isOwner && hasSupport && !(p.code == current && !expired) && _upcoming?['plan_code'] != p.code
                 ? () => _request(p)
@@ -152,8 +164,10 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
 }
 
 class _PlanCard extends StatelessWidget {
-  const _PlanCard({required this.plan, required this.isCurrent, this.startsOn, this.note, this.onRequest});
+  const _PlanCard(
+      {required this.plan, required this.isCurrent, this.startsOn, this.note, this.onRequest, this.onUpgrade});
   final PlanInfo plan;
+  final VoidCallback? onUpgrade;
   final String? startsOn;
   final bool isCurrent;
   final String? note;
@@ -218,6 +232,11 @@ class _PlanCard extends StatelessWidget {
         if (onRequest != null) ...[
           const SizedBox(height: 10),
           FilledButton.icon(onPressed: onRequest, icon: const Icon(Icons.chat_rounded), label: const Text('اطلب هذه الباقة')),
+        ],
+        if (onUpgrade != null) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+              onPressed: onUpgrade, icon: const Icon(Icons.cloud_upload_outlined), label: const Text('الترقية لسحابية')),
         ],
       ]),
     );

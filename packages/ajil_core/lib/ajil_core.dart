@@ -17,3 +17,4 @@ export 'src/license.dart';
 export 'src/backup.dart';
 export 'src/statement_snapshot.dart';
 export 'src/plans.dart';
+export 'src/cloud_upgrade.dart';

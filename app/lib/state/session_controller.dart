@@ -98,6 +98,10 @@ class SessionController extends ChangeNotifier {
   License? license;
   bool licenseRevoked = false;
 
+  /// الخادم يقول إن باقة البقالة صارت سحابية (فعّلها الدعم، أو سُجّلت بكود سحابة) ولم يُرفع الدفتر بعد:
+  /// «أكمل الترقية لسحابية» بكلمة مرور البقالة فقط
+  bool cloudReady = false;
+
   /// النسخ الاحتياطي للباقة المحلية (DECISIONS §5)
   LocalBackup? backup;
   DriveBackup? drive;
@@ -306,6 +310,7 @@ class SessionController extends ChangeNotifier {
   Future<void> _loadLicense(LocalStoreProfile p) async {
     final token = await db!.kvGet('license');
     licenseRevoked = await db!.kvGet('license_revoked') == '1';
+    cloudReady = await db!.kvGet(_kCloudReady) == '1';
     final l = token == null ? null : await LicenseVerifier.verify(token);
     license = l != null && _boundHere(l, p) ? l : null;
   }
@@ -374,10 +379,154 @@ class SessionController extends ChangeNotifier {
         if (code != null) throw const AjilError('device_revoked', 'هذا الجوال موقوف — البيانات للقراءة فقط');
       } else if (r['license'] is String) {
         await _acceptLicense(r['license'] as String);
+      } else if (r['cloud'] == true) {
+        await _markCloudReady();
+        if (code != null) {
+          throw const AjilError('cloud_ready', 'بقالتك صارت على باقة سحابية — أكمل الترقية من «الترقية لسحابية»');
+        }
       }
     } catch (e) {
       if (!quiet) rethrow;
     }
+  }
+
+  // ---------------- الترقية لسحابية ----------------
+  static const _kCloudReady = 'cloud_ready';
+
+  Future<void> _markCloudReady() async {
+    await db?.kvSet(_kCloudReady, '1');
+    if (!cloudReady) {
+      cloudReady = true;
+      notifyListeners();
+    }
+  }
+
+  /// الترقية من «آجِل جوال» (أو من بقالة سُجّلت سحابية من التجربة): الدخول بكلمة مرور البقالة،
+  /// ثم كود السحابة إن وُجد (وإلا فالدعم فعّلها)، ثم يُرفع الدفتر كله بالمزامنة العادية.
+  /// لا يُمسح شيء من الجوال: نفس القاعدة المشفّرة ونفس المعرّفات، ورمز PIN كما هو.
+  Future<Map<String, dynamic>> upgradeToCloud({required String password, String? code}) async {
+    final p = local;
+    if (p == null) throw const AjilError('x', 'لا توجد بقالة محلية على هذا الجوال');
+    if (license == null && !cloudReady) {
+      throw const AjilError('x', 'بقالتك في التجربة — الترقية تحتاج التحقق من الرقم وكود باقة سحابية');
+    }
+    await _signInOwner(p, password);
+    try {
+      final c = code?.trim() ?? '';
+      if (c.isNotEmpty) {
+        final sub = await api.redeemCode(c);
+        if (sub['plan_code'] == 'local') {
+          // كود «آجِل جوال»: صار تجديداً للمحلية — نحدّث الترخيص ونوضّح
+          await supabase.auth.signOut();
+          await refreshLicense(quiet: true);
+          throw const AjilError('code_not_cloud', 'هذا الكود للباقة المحلية — جُدّد به اشتراكك في «آجِل جوال». للترقية اطلب كود باقة سحابية');
+        }
+      }
+      final up = await api.startCloudUpgrade();
+      await _markCloudReady();
+      await _convertToCloud(p);
+      return up;
+    } catch (e) {
+      if (isLocal) await supabase.auth.signOut().catchError((_) {}); // لا جلسة معلّقة إن لم تكتمل
+      rethrow;
+    }
+  }
+
+  /// من التجربة مباشرة لسحابية: التسجيل بكود سحابة (رقم موثّق + كلمة مرور جديدة) ثم نفس الترقية
+  Future<Map<String, dynamic>> activateCloudFromTrial({
+    required String phone,
+    required PhoneProof proof,
+    required String password,
+    required String code,
+  }) async {
+    final p = local;
+    if (p == null) throw const AjilError('x', 'لا توجد بقالة على هذا الجوال');
+    if (license != null || cloudReady) return upgradeToCloud(password: password);
+    final r = await api.activateLocal(
+      store: p.toClaim(),
+      phone: Identity.normalizePhone(phone, countryCode: AppConfig.countryCode),
+      proof: proof,
+      password: password,
+      code: code.trim(),
+      cloud: true,
+    );
+    final ph = r['phone'] as String?;
+    if (ph != null && ph != p.storePhone) {
+      local = p.withPhone(ph);
+      await local!.write(storage);
+      session = local!.toSession();
+    }
+    // سُجّلت على الخادم: إن انقطع النت الآن تكفي كلمة المرور لاحقاً (لا تسجيل ثانٍ)
+    await _markCloudReady();
+    return upgradeToCloud(password: password);
+  }
+
+  Future<void> _signInOwner(LocalStoreProfile p, String password) async {
+    try {
+      await api.signIn(p.storePhone, 1, password);
+    } catch (e) {
+      final err = AjilError.parse(e);
+      if (err.code == 'login_failed') {
+        throw const AjilError('login_failed', 'كلمة مرور البقالة غير صحيحة');
+      }
+      rethrow;
+    }
+  }
+
+  /// يحوّل هذا الجوال من البقالة المحلية إلى الجلسة السحابية (بعد الدخول وتأكيد الخادم)
+  Future<void> _convertToCloud(LocalStoreProfile p) async {
+    final d = db!;
+    // ما اختاره المالك على الجوال ينتقل للخادم (بصمت إن تعذّر)
+    try {
+      if (theme != null) await api.setMyTheme(theme!.theme.id);
+    } catch (_) {}
+    try {
+      await api.updateSettings(p.storeId, await _readLocalSettings());
+    } catch (_) {}
+    // الدفتر: كل ما لم يُرفع قط يصير «بانتظار المزامنة» باسم هذا الجهاز بتسلسل جديد 1..N
+    await d.transaction(() async {
+      final rows = await (d.select(d.localTxs)..where((t) => t.serverSeq.isNull())).get();
+      final order = CloudUpgrade.uploadOrder(rows.map((r) => r.toModel()));
+      for (var i = 0; i < order.length; i++) {
+        await (d.update(d.localTxs)..where((t) => t.id.equals(order[i]))).write(LocalTxsCompanion(
+            deviceId: Value(p.deviceId),
+            deviceSeq: Value(i + 1),
+            sync: const Value('pending'),
+            syncError: const Value(null)));
+      }
+      await d.kvSet('device_seq:${p.deviceId}', '${order.length}');
+      await (d.update(d.localCustomers)..where((c) => c.serverSeq.isNull()))
+          .write(const LocalCustomersCompanion(dirty: Value(true)));
+      await (d.update(d.localPromises)..where((x) => x.serverSeq.isNull()))
+          .write(const LocalPromisesCompanion(dirty: Value(true)));
+    });
+    final branches = await api.myBranches();
+    if (branches.isEmpty) throw const AjilError('no_branch', 'لا يوجد فرع للبقالة على الخادم — تواصل مع الدعم');
+    final branch = branches.firstWhere((b) => b.id == p.branchId, orElse: () => branches.first);
+    memory = LoginMemory(p.storePhone, 1, branches, branch.id);
+    await storage.write(key: _kMemory, value: jsonEncode(memory!.toJson()));
+
+    // نقطة اللاعودة: بلا ملف البقالة المحلية يفتح التطبيق الجلسة السحابية (القاعدة نفسها)
+    await LocalStoreProfile.clear(storage);
+    await d.kvSet(_kCloudReady, '0');
+    _clockTimer?.cancel();
+    local = null;
+    trial = null;
+    license = null;
+    licenseRevoked = false;
+    cloudReady = false;
+    backup = null;
+    drive = null;
+    driveEmail = null;
+    lastDriveAt = null;
+    lastBackupAt = null;
+    driveNeedsReconnect = false;
+    online = true;
+    await _openSession(branch.id);
+    lock.attach(session!.appUserId);
+    lock.unlockAfterPassword();
+    stage = session!.deviceId.isEmpty ? SessionStage.pendingDeviceApproval : SessionStage.ready;
+    notifyListeners();
   }
 
   String get _deviceLabel => 'جوال ${local?.ownerName ?? ''}'.trim();

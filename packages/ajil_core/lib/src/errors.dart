@@ -49,7 +49,7 @@ class AjilError implements Exception {
     'owner_only', 'platform_admin_only', 'delete_forbidden', 'customer_move_forbidden',
     'backup_key_wrong', 'backup_corrupt', 'backup_version', 'backup_owner_mismatch', 'backup_not_found', 'restore_expired',
     'restore_not_empty', 'local_exists', 'wa_required', 'wa_request_invalid', 'wa_used', 'wa_not_verified', 'phone_unknown', 'purpose_invalid',
-    'trial_expired', 'code_not_local', 'store_exists', 'license_invalid', 'device_revoked', 'otp_wrong', 'password_weak',
+    'trial_expired', 'code_not_local', 'code_not_cloud', 'not_cloud_yet', 'not_local_store', 'cloud_ready', 'store_exists', 'license_invalid', 'device_revoked', 'otp_wrong', 'password_weak',
     'transfer_limit', 'transfer_not_found', 'transfer_cloud', 'transfer_required', 'password_wrong', 'password_required',
     'device_key_required', 'phone_invalid', 'reason_required', 'permit_hours', 'store_not_found', 'auth_update_failed', 'reset_needs_support', 'account_locked', 'lost_at_invalid', 'device_not_found', 'not_locked',
     'owner_missing', 'addon_required', 'addon_invalid', 'addon_qty_invalid', 'addon_months_invalid', 'addon_not_needed', 'addon_needs_cloud', 'addon_not_found',

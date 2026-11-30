@@ -77,6 +77,10 @@ class SettingsScreen extends ConsumerWidget {
         if (w.isOwner)
           _group(context, [
             _tile(context, Icons.layers_outlined, 'الباقات والترقية', () => context.push('/settings/plans')),
+            if (w.local && !s.licenseRevoked)
+              _tile(context, Icons.cloud_upload_outlined,
+                  s.cloudReady ? 'أكمل الترقية لسحابية' : 'الترقية لسحابية', () => context.push('/settings/cloud-upgrade'),
+                  trailing: s.cloudReady ? 'مفعّلة' : null, color: s.cloudReady ? context.ajil.primaryDark : null),
           ]),
         if (w.local)
           _group(context, [
