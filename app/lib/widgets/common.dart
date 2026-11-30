@@ -300,7 +300,17 @@ class DebtPayButtons extends StatelessWidget {
 void showError(BuildContext context, Object e) {
   final err = AjilError.parse(e);
   if (err.code == 'server_error') debugPrint('unexpected error: $e');
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err.message), backgroundColor: context.ajil.debt));
+  // وصل لحد الباقة (plan_branch_limit / plan_user_limit / plan_device_limit) ← زر يفتح «الباقات»
+  final router = GoRouter.maybeOf(context);
+  final toPlans = router != null && RegExp(r'^plan_[a-z]+_limit$').hasMatch(err.code);
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+    content: Text(err.message),
+    backgroundColor: context.ajil.debt,
+    duration: toPlans ? const Duration(seconds: 8) : const Duration(seconds: 4),
+    action: toPlans
+        ? SnackBarAction(label: 'الباقات', textColor: context.ajil.onPrimary, onPressed: () => router.push('/settings/plans'))
+        : null,
+  ));
 }
 
 void showOk(BuildContext context, String msg) {

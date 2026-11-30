@@ -27,6 +27,7 @@ import 'features/settings/security_alerts_screen.dart';
 import 'features/settings/employees_screen.dart';
 import 'features/settings/reminders_screen.dart';
 import 'features/settings/settings_screen.dart';
+import 'features/settings/plans_screen.dart';
 import 'features/settings/theme_screen.dart';
 import 'features/sync/unsynced_screen.dart';
 import 'features/tx/add_tx_screen.dart';
@@ -112,6 +113,7 @@ class _AjilAppState extends ConsumerState<AjilApp> {
         GoRoute(path: '/settings/delete-account', builder: (_, __) => const DeleteAccountScreen()),
         GoRoute(path: '/settings/employees', builder: (_, __) => const EmployeesScreen()),
         GoRoute(path: '/settings/theme', builder: (_, __) => const ThemeScreen()),
+        GoRoute(path: '/settings/plans', builder: (_, __) => const PlansScreen()),
       ],
     );
     Notifications.tapRoute.addListener(_openTapRoute);

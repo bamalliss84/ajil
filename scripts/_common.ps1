@@ -53,3 +53,12 @@ function Get-LicensePublicKey {
   if (-not $line) { return '' }
   return ($line -split '=', 2)[1].Trim()
 }
+
+# رقم واتساب الدعم للنسخ المحلية (زر «الدعم» و«اطلب هذه الباقة») — رقم المنصة من supabase/functions/.env
+function Get-DevSupportNumber {
+  $f = Join-Path $Root 'supabase\functions\.env'
+  if (-not (Test-Path $f)) { return '' }
+  $line = Get-Content $f | Where-Object { $_ -match '^WA_PLATFORM_NUMBER=' } | Select-Object -First 1
+  if (-not $line) { return '' }
+  return ($line -split '=', 2)[1].Trim()
+}

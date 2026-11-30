@@ -153,16 +153,34 @@ class SupabaseRemoteApi implements RemoteApi {
   Future<Map<String, dynamic>> me(String appUserId) async =>
       await _t('app_users').select('id, user_no, display_name, role, theme').eq('id', appUserId).single();
 
+  /// ساعة الجوال قد تتأخر عن الخادم: اشتراك بدأ «الآن» على الخادم يُعدّ سارياً (لا «قادماً»)
+  static DateTime _serverNowAllowance() => DateTime.now().toUtc().add(const Duration(minutes: 10));
+
   Future<Map<String, dynamic>?> currentSubscription(String storeId) async {
     final rows = await _t('subscriptions')
         .select('plan_code, expires_at, plans(name_ar, branches_included, users_limit, devices_limit, is_cloud)')
         .eq('store_id', storeId)
-        .lte('starts_at', DateTime.now().toUtc().toIso8601String())
+        .lte('starts_at', _serverNowAllowance().toIso8601String())
         // آخر تفعيل هو الساري (مثل app.current_subscription) — الترقية من المحلية تسري فوراً
         .order('starts_at', ascending: false)
         .order('created_at', ascending: false)
         .limit(1);
     return rows.isEmpty ? null : rows.first;
+  }
+
+  /// الاشتراك القادم (اشتُري أثناء باقة سارية فيبدأ بعد انتهائها، مثل الشراء أثناء التجربة)
+  Future<Map<String, dynamic>?> upcomingSubscription(String storeId) async {
+    try {
+      final rows = await _t('subscriptions')
+          .select('plan_code, starts_at, expires_at, plans(name_ar)')
+          .eq('store_id', storeId)
+          .gt('starts_at', _serverNowAllowance().toIso8601String())
+          .order('starts_at')
+          .limit(1);
+      return rows.isEmpty ? null : rows.first;
+    } catch (e) {
+      _rethrow(e);
+    }
   }
 
   /// باقتي: الاسم والحدود والمستخدم منها {limits: {branches, users, devices}, used: {...}} — بلا أسعار
@@ -186,6 +204,16 @@ class SupabaseRemoteApi implements RemoteApi {
   Future<void> cancelAccountDeletion() async {
     try {
       await _rpc('cancel_account_deletion');
+    } catch (e) {
+      _rethrow(e);
+    }
+  }
+
+  /// الباقات المفعّلة وحدودها (بلا أسعار — الأسعار للإدارة فقط)
+  Future<List<Map<String, dynamic>>> plans() async {
+    try {
+      return List<Map<String, dynamic>>.from(
+          await _t('plans').select('code, name_ar, branches_included, users_limit, devices_limit').eq('is_active', true));
     } catch (e) {
       _rethrow(e);
     }

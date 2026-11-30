@@ -64,15 +64,20 @@ class SettingsScreen extends ConsumerWidget {
               ]),
             ),
             if (w.isOwner && !w.local)
-              LinkText('تفعيل بكود', onTap: () => _redeem(context, ref), size: 14, weight: FontWeight.w500),
+              LinkText('تفعيل بكود', onTap: () => redeemCodeUi(context, ref), size: 14, weight: FontWeight.w500),
             // المحلية: الشراء الأول بشاشة التفعيل (رقم + كلمة مرور)، والتجديد بكود فقط
             if (w.local && s.license == null)
               LinkText('تفعيل', onTap: () => context.push('/activate'), size: 14, weight: FontWeight.w500),
             if (w.local && s.license != null && !s.licenseRevoked)
-              LinkText('تجديد بكود', onTap: () => _redeem(context, ref), size: 14, weight: FontWeight.w500),
+              LinkText('تجديد بكود', onTap: () => redeemCodeUi(context, ref), size: 14, weight: FontWeight.w500),
           ]),
         ),
         if (!w.local) const _PlanUsage(),
+        if (!w.local) const _UpcomingPlan(),
+        if (w.isOwner)
+          _group(context, [
+            _tile(context, Icons.layers_outlined, 'الباقات والترقية', () => context.push('/settings/plans')),
+          ]),
         if (w.local)
           _group(context, [
             _tile(context, Icons.backup_outlined, 'نسخ احتياطي الآن', () => backupNowUi(context, ref),
@@ -215,43 +220,6 @@ class SettingsScreen extends ConsumerWidget {
           ]),
         ),
       );
-
-  Future<void> _redeem(BuildContext context, WidgetRef ref) async {
-    final c = TextEditingController();
-    final code = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('كود الاشتراك'),
-        content: TextField(
-          controller: c,
-          textDirection: TextDirection.ltr,
-          textCapitalization: TextCapitalization.characters,
-          decoration: const InputDecoration(hintText: 'XXXX-XXXX-XXXX'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('رجوع')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), style: FilledButton.styleFrom(minimumSize: const Size(90, 44)), child: const Text('تفعيل')),
-        ],
-      ),
-    );
-    if (code == null || code.trim().isEmpty) return;
-    final s = ref.read(sessionProvider);
-    try {
-      if (s.isLocal) {
-        await s.refreshLicense(code: code); // طلب موقّع من الجهاز ← ترخيص جديد
-        if (context.mounted) {
-          showOk(context, 'تم التجديد — اشتراكك حتى ${intl.DateFormat('d MMMM y', 'ar').format(s.license!.expiresAt.toLocal())}');
-        }
-        return;
-      }
-      await s.api.redeemCode(code);
-      s.subscription = await s.api.currentSubscription(s.session!.storeId);
-      s.kick();
-      if (context.mounted) showOk(context, 'تم تفعيل الاشتراك');
-    } catch (e) {
-      if (context.mounted) showError(context, e);
-    }
-  }
 
   Future<void> _changePassword(BuildContext context, WidgetRef ref) async {
     final c = TextEditingController();
@@ -415,6 +383,79 @@ class _PlanUsage extends ConsumerWidget {
                 (addons.isEmpty ? '' : '\nإضافات: ${addons.join('، ')}'),
             style: TextStyle(fontSize: 12.5, color: context.ajil.textMuted, height: 1.6),
           ),
+        );
+      },
+    );
+  }
+}
+
+/// «تفعيل بكود» / «تجديد بكود»: كود من الوكيل يحدد الباقة والمدة (السحابية: redeem_code، المحلية: ترخيص جديد)
+Future<void> redeemCodeUi(BuildContext context, WidgetRef ref) async {
+  final c = TextEditingController();
+  final code = await showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('كود الاشتراك'),
+      content: TextField(
+        controller: c,
+        autofocus: true,
+        textDirection: TextDirection.ltr,
+        textCapitalization: TextCapitalization.characters,
+        decoration: const InputDecoration(hintText: 'XXXX-XXXX-XXXX'),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('رجوع')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, c.text), style: FilledButton.styleFrom(minimumSize: const Size(90, 44)), child: const Text('تفعيل')),
+      ],
+    ),
+  );
+  if (code == null || code.trim().isEmpty) return;
+  final s = ref.read(sessionProvider);
+  try {
+    if (s.isLocal) {
+      await s.refreshLicense(code: code); // طلب موقّع من الجهاز ← ترخيص جديد
+      if (context.mounted) {
+        showOk(context, 'تم التجديد — اشتراكك حتى ${intl.DateFormat('d MMMM y', 'ar').format(s.license!.expiresAt.toLocal())}');
+      }
+      return;
+    }
+    final r = await s.api.redeemCode(code);
+    s.subscription = await s.api.currentSubscription(s.session!.storeId);
+    s.kick();
+    if (!context.mounted) return;
+    // أثناء باقة سارية (مثل التجربة) تبدأ الجديدة بعد انتهائها — لا تضيع أيام الحالية
+    final start = DateTime.tryParse('${r['starts_at']}')?.toLocal();
+    final name = PlanCatalog.of('${r['plan_code']}')?.nameAr ?? '${r['plan_code']}';
+    showOk(
+        context,
+        start != null && start.isAfter(DateTime.now().add(const Duration(minutes: 10)))
+            ? 'تم — باقة «$name» تبدأ ${intl.DateFormat('d MMMM y', 'ar').format(start)} بعد انتهاء باقتك الحالية'
+            : 'تم تفعيل باقة «$name»');
+  } catch (e) {
+    if (context.mounted) showError(context, e);
+  }
+}
+
+/// «باقتك التالية: تجاري — تبدأ 30 ديسمبر 2026» — اشتراك مدفوع ينتظر انتهاء الحالي
+class _UpcomingPlan extends ConsumerWidget {
+  const _UpcomingPlan();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(sessionProvider);
+    return FutureBuilder<Map<String, dynamic>?>(
+      future: s.api.upcomingSubscription(s.session!.storeId).catchError((_) => null),
+      builder: (context, snap) {
+        final u = snap.data;
+        if (u == null) return const SizedBox.shrink();
+        final name = (u['plans'] as Map?)?['name_ar'] ?? u['plan_code'];
+        final start = intl.DateFormat('d MMMM y', 'ar').format(DateTime.parse(u['starts_at'] as String).toLocal());
+        return InfoStrip(
+          margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          icon: Icons.event_available_outlined,
+          bg: context.ajil.paidBg,
+          fg: context.ajil.paidDark,
+          text: 'باقتك التالية: «$name» — تبدأ $start تلقائياً',
         );
       },
     );

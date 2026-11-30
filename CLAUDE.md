@@ -93,6 +93,7 @@ cd app && flutter pub get && flutter test && flutter run
 - ✅ **الإضافات المدفوعة، رابط الكشف للمحلية، حذف الحساب، تاريخ الأرصدة** (migration 26 + `addons_deletion_test.sql`، **575 اختبار SQL**): `app.addon_prices`/`store_addons` تُحسب في `plan_limits`، `statement-snapshot` (موقّع) ← `app.statement_snapshots`، `deletion_requests` (الإعدادات ← «حذف الحساب»، والإدارة ← «طلبات الحذف»)، `balance_notice_as_of` و«تغيير التاريخ» داخل الدفعة. لوحة الإدارة أُعيد تصميمها (شريط جانبي، ملخص، الأسعار). صفحة المشترك في عمود وسط الشاشة العريضة. مُجرَّب على الجوال. `flutter test` 32، ajil_core 62
 - ✅ **تجهيز Google Play**: مفتاح الرفع `app/android/upload-keystore.jks` + `key.properties` (خارج git — احفظ نسخة)، targetSdk 35، 1.0.0+1، `scripts/build-release.ps1` (من `release.env`) و`scripts/deploy-cloud.ps1 -ProjectRef … -NewLicenseKeys`
 - ✅ **PDF:** كل ملفات PDF تأخذ الخط من `services/pdf_fonts.dart` (`PdfFonts.theme()`) — يصلح الياء المنفصلة («شاي») الناقصة في Tajawal. `flutter test` 35
+- ✅ **«الباقات والترقية»** (الإعدادات): الباقات بحدودها ومميزاتها بلا أسعار (`PlanCatalog` في ajil_core)، «اطلب هذه الباقة» عبر واتساب الدعم، و«عندي كود». زر «الباقات» في أخطاء حدود الباقة. صفحة التعريف بالباقات الأربع. ajil_core 67
 - ⏭️ التفاصيل والخطوات: `docs/NEXT_TASKS.md`
 
 حدّث هذا القسم و `docs/NEXT_TASKS.md` في نهاية كل جلسة عمل.

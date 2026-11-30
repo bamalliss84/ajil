@@ -41,7 +41,7 @@ if (-not $StatementUrl) {
   & (Get-Adb) -s $Device reverse tcp:8092 tcp:8092 | Out-Null
   $StatementUrl = 'http://127.0.0.1:8092/statement/'
 }
-$defines = @("--dart-define=SUPABASE_URL=$url", "--dart-define=SUPABASE_ANON_KEY=$anon", "--dart-define=STATEMENT_BASE_URL=$StatementUrl", "--dart-define=LICENSE_PUBLIC_KEY=$(Get-LicensePublicKey)")
+$defines = @("--dart-define=SUPABASE_URL=$url", "--dart-define=SUPABASE_ANON_KEY=$anon", "--dart-define=STATEMENT_BASE_URL=$StatementUrl", "--dart-define=LICENSE_PUBLIC_KEY=$(Get-LicensePublicKey)", "--dart-define=SUPPORT_WHATSAPP=$(Get-DevSupportNumber)")
 if ($Demo) { $defines += '--android-project-arg=demo=true' }
 $package = if ($Demo) { 'app.ajil.ajil.demo' } else { 'app.ajil.ajil' }
 Set-Location (Join-Path $Root 'app')
