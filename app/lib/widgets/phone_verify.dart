@@ -217,7 +217,12 @@ class _PhoneVerifyBoxState extends ConsumerState<PhoneVerifyBox> {
                 ),
               ),
               const SizedBox(width: 8),
-              OutlinedButton(onPressed: _busy ? null : _sendSms, child: const Text('أرسل الرمز')),
+              // الثيم يجعل الأزرار بعرض كامل (Size.fromHeight) — داخل Row يجب عرض محدود وإلا لا تُرسم النافذة
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 54)),
+                onPressed: _busy ? null : _sendSms,
+                child: const Text('أرسل الرمز'),
+              ),
             ]),
             Center(child: LinkText('الرجوع إلى واتساب', onTap: _reset, size: 13.5)),
           ]),
