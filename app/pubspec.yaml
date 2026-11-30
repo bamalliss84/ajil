@@ -60,6 +60,7 @@ dependencies:
   google_sign_in: 6.2.1
 
 dev_dependencies:
+  bidi: ^2.0.10 # اختبار تشكيل العربي في PDF (test/pdf_fonts_test.dart)
   flutter_test:
     sdk: flutter
   integration_test:

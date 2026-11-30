@@ -1,13 +1,13 @@
 import 'dart:typed_data';
 
 import 'package:ajil_core/ajil_core.dart';
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart' as intl;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../core/theme.dart';
+import 'pdf_fonts.dart';
 import 'pdf_palette.dart';
 
 /// كشف حساب / إيصال PDF بالعربي (يُشارك عبر واتساب أو يُطبع)
@@ -15,17 +15,7 @@ class StatementPdf {
   static PdfPalette _p = PdfPalette.of(AjilTheme.classic);
 
   /// الخط مضمّن في التطبيق حتى يعمل الـ PDF بدون إنترنت (assets/fonts)
-  static Future<pw.ThemeData> _theme() async {
-    try {
-      final regular = pw.Font.ttf(await rootBundle.load('assets/fonts/Tajawal-Regular.ttf'));
-      final bold = pw.Font.ttf(await rootBundle.load('assets/fonts/Tajawal-Bold.ttf'));
-      return pw.ThemeData.withFont(base: regular, bold: bold);
-    } catch (_) {
-      final regular = await PdfGoogleFonts.tajawalRegular();
-      final bold = await PdfGoogleFonts.tajawalBold();
-      return pw.ThemeData.withFont(base: regular, bold: bold);
-    }
-  }
+  static Future<pw.ThemeData> _theme() => PdfFonts.theme();
 
   static final _date = intl.DateFormat('yyyy/MM/dd HH:mm');
   static final _day = intl.DateFormat('yyyy/MM/dd');

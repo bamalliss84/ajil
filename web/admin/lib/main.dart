@@ -547,6 +547,7 @@ class _StoresPageState extends State<StoresPage> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
+          scrollable: true, // الشاشة القصيرة: الحقول تتمرّر بدل أن تتداخل مع الأزرار
           title: Text('تفعيل / تجديد: ${s['name']}'),
           content: SizedBox(
             width: 360,
@@ -616,6 +617,7 @@ class _StoresPageState extends State<StoresPage> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
+          scrollable: true, // الشاشة القصيرة: الحقول تتمرّر بدل أن تتداخل مع الأزرار
           title: Text('سماح بنقل اشتراك ${s['name']}'),
           content: SizedBox(
             width: 420,
@@ -680,6 +682,7 @@ class _StoresPageState extends State<StoresPage> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
+          scrollable: true, // الشاشة القصيرة: الحقول تتمرّر بدل أن تتداخل مع الأزرار
           title: Text('سماح باستعادة كلمة مرور ${s['name']}'),
           content: SizedBox(
             width: 420,
@@ -733,6 +736,7 @@ class _StoresPageState extends State<StoresPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true, // الشاشة القصيرة: الحقول تتمرّر بدل أن تتداخل مع الأزرار
         title: Text(title),
         content: SizedBox(
           width: 420,
@@ -892,6 +896,7 @@ class _StoresPageState extends State<StoresPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true, // الشاشة القصيرة: الحقول تتمرّر بدل أن تتداخل مع الأزرار
         title: Text('تغيير رقم ${s['name']}'),
         content: SizedBox(
           width: 420,
@@ -1350,6 +1355,7 @@ Future<void> showAddonsDialog(BuildContext context, Map<String, dynamic> s) asyn
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
+          scrollable: true, // الشاشة القصيرة: الحقول تتمرّر بدل أن تتداخل مع الأزرار
           title: Text('منح إضافة: ${s['name']}'),
           content: SizedBox(
             width: 400,
@@ -1417,6 +1423,7 @@ Future<void> showAddonsDialog(BuildContext context, Map<String, dynamic> s) asyn
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true, // الشاشة القصيرة: الحقول تتمرّر بدل أن تتداخل مع الأزرار
         title: Text('إلغاء ${_addonName(a['kind'])}؟'),
         content: SizedBox(
           width: 380,
@@ -1547,6 +1554,7 @@ class _PricesPageState extends State<PricesPage> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
+          scrollable: true, // الشاشة القصيرة: الحقول تتمرّر بدل أن تتداخل مع الأزرار
           title: Text(row == null ? 'سعر جديد' : 'تعديل السعر'),
           content: SizedBox(
             width: 380,
@@ -1719,6 +1727,7 @@ class _DeletionsPageState extends State<DeletionsPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true, // الشاشة القصيرة: الحقول تتمرّر بدل أن تتداخل مع الأزرار
         title: Text(approve ? 'تنفيذ حذف ${r['store_name']}؟' : 'رفض طلب ${r['store_name']}'),
         content: SizedBox(
           width: 440,

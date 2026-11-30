@@ -1,11 +1,10 @@
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 
 import '../core/theme.dart';
+import 'pdf_fonts.dart';
 import 'pdf_palette.dart';
 import '../features/receipt/receipt_data.dart';
 
@@ -14,19 +13,7 @@ class ReceiptPdf {
   static PdfPalette _p = PdfPalette.of(AjilTheme.classic);
 
 
-  static Future<pw.ThemeData> _theme() async {
-    try {
-      return pw.ThemeData.withFont(
-        base: pw.Font.ttf(await rootBundle.load('assets/fonts/Tajawal-Regular.ttf')),
-        bold: pw.Font.ttf(await rootBundle.load('assets/fonts/Tajawal-Bold.ttf')),
-      );
-    } catch (_) {
-      return pw.ThemeData.withFont(
-        base: await PdfGoogleFonts.tajawalRegular(),
-        bold: await PdfGoogleFonts.tajawalBold(),
-      );
-    }
-  }
+  static Future<pw.ThemeData> _theme() => PdfFonts.theme();
 
   static pw.BoxDecoration get _box => pw.BoxDecoration(
         border: pw.Border.all(color: _p.paperBorder),

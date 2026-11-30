@@ -4,13 +4,13 @@ import 'dart:typed_data';
 import 'package:ajil_core/ajil_core.dart';
 import 'package:decimal/decimal.dart';
 import 'package:excel/excel.dart' as xl;
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 
 import '../core/theme.dart';
+import 'pdf_fonts.dart';
 import 'pdf_palette.dart';
 import '../features/reports/report_state.dart';
 
@@ -61,9 +61,7 @@ class ReportExport {
   static Future<Uint8List> pdf(PeriodReport r,
       {required WorkSession session, required Map<String, String> users, AjilTheme theme = AjilTheme.classic}) async {
     _p = PdfPalette.of(theme);
-    final regular = pw.Font.ttf(await rootBundle.load('assets/fonts/Tajawal-Regular.ttf'));
-    final bold = pw.Font.ttf(await rootBundle.load('assets/fonts/Tajawal-Bold.ttf'));
-    final doc = pw.Document(theme: pw.ThemeData.withFont(base: regular, bold: bold));
+    final doc = pw.Document(theme: await PdfFonts.theme());
     String user(String id) => users[id] ?? 'مستخدم';
 
     pw.Widget h(String t) => pw.Padding(

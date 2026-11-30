@@ -92,6 +92,7 @@ cd app && flutter pub get && flutter test && flutter run
 - ✅ **الإبلاغ عبر الدعم والإنذار المبكر** (migration 25 + `support_report_test.sql`، **520 اختبار SQL**): لوحة الإدارة ← البقالات ← «الأجهزة والإبلاغ عن سرقة» (`admin_report_stolen` و`admin_unlock` بسبب إلزامي، سجل `admin_actions`). التطبيق: الإعدادات ← «تنبيهات الأمان» (`security_flags`: تاريخ قديم، يعاكس التسلسل، مبلغ كبير، دفعة بعد انقطاع، جهاز مسروق؛ و`activity_log` لأجهزة الموظفين)
 - ✅ **الإضافات المدفوعة، رابط الكشف للمحلية، حذف الحساب، تاريخ الأرصدة** (migration 26 + `addons_deletion_test.sql`، **575 اختبار SQL**): `app.addon_prices`/`store_addons` تُحسب في `plan_limits`، `statement-snapshot` (موقّع) ← `app.statement_snapshots`، `deletion_requests` (الإعدادات ← «حذف الحساب»، والإدارة ← «طلبات الحذف»)، `balance_notice_as_of` و«تغيير التاريخ» داخل الدفعة. لوحة الإدارة أُعيد تصميمها (شريط جانبي، ملخص، الأسعار). صفحة المشترك في عمود وسط الشاشة العريضة. مُجرَّب على الجوال. `flutter test` 32، ajil_core 62
 - ✅ **تجهيز Google Play**: مفتاح الرفع `app/android/upload-keystore.jks` + `key.properties` (خارج git — احفظ نسخة)، targetSdk 35، 1.0.0+1، `scripts/build-release.ps1` (من `release.env`) و`scripts/deploy-cloud.ps1 -ProjectRef … -NewLicenseKeys`
+- ✅ **PDF:** كل ملفات PDF تأخذ الخط من `services/pdf_fonts.dart` (`PdfFonts.theme()`) — يصلح الياء المنفصلة («شاي») الناقصة في Tajawal. `flutter test` 35
 - ⏭️ التفاصيل والخطوات: `docs/NEXT_TASKS.md`
 
 حدّث هذا القسم و `docs/NEXT_TASKS.md` في نهاية كل جلسة عمل.
