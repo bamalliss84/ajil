@@ -38,6 +38,14 @@
 - **Google Play:** `upload-keystore.jks` + `key.properties` (خارج git)، targetSdk 35، `1.0.0+1`، أُزيل `SCHEDULE_EXACT_ALARM`، `scripts/build-release.ps1` و`scripts/deploy-cloud.ps1`، `privacy.html#delete-account`.
 - **الأدلة:** `docs/GUIDE_STORE_APP.md` (للبقالة) و`docs/GUIDE_ADMIN.md` (للإدارة).
 - ✅ مُجرَّب على الجوال (بقالة النور): رابط الكشف المحلي (55,500 من اللقطة)، شاشة الحذف (بلا ضغط)، إعداد التاريخ، «تغيير التاريخ» في دفعة 27/11. وفي المتصفح: كل صفحات الإدارة ومنح إضافة.
+- **التوزيع (واتساب + متجر) — قواعد ثابتة:** نفس `applicationId` (`app.ajil.ajil`)، ونفس مفتاح التوقيع، و`versionCode` (الرقم بعد + في pubspec) يزيد مع **كل** نسخة تخرج (واتساب أو متجر) ولا يُعاد، ونفس سيرفر الإنتاج. بصمة المفتاح SHA-256: `51:5B:BF:89:8B:CB:64:78:8A:96:B8:A4:F2:A9:7D:CA:AE:41:49:C1:BC:56:1D:5E:8A:AC:D3:80:6C:14:F7:1A`
+  - ✅ دفعة 1 (2026-12-02): release تفشل بلا مفتاح (`-PajilKeyProperties=<مسار>` لاختبار الرسالة)، و`allowBackup=false` + `data_extraction_rules.xml`
+  - [ ] دفعة 2: أيقونة التطبيق وشاشة البداية (حالياً شعار Flutter)
+  - [ ] دفعة 3: `docs/PLAY_STORE.md` (الوصف، Data safety، حساب المراجع بباقة حدّها عالٍ للأجهزة، الصورة المميزة)
+  - [ ] قرار المالك قبل أول APK: Play App Signing بمفتاحه (PEPK) أو بمفتاح Google (نسخ الواتساب من App bundle explorer)
+  - ⚠️ لا تستخدم `flutter build apk --split-per-abi` لنسخ الواتساب: يرفع versionCode (1001/2001/…) فوق نسخ المتجر فلا تُثبَّت تحديثات المتجر بعدها. الـ APK الكامل ~107MB (كل المعالجات)، وGoogle Play يقسّم الـ AAB تلقائياً
+  - ✅ مُتحقَّق: release APK موقّع بنفس البصمة أعلاه، `app.ajil.ajil` 1.0.0 (1)، minSdk 23، targetSdk 35، `allowBackup=false`
+  - جوال المطوّر عليه نسخة debug (توقيع مختلف) ← احذفها مرة قبل تثبيت نسخة release
 - [ ] **خطوات المالك قبل الرفع:**
   1. انسخ احتياطياً `app/android/upload-keystore.jks` و`key.properties`. ضياعهما يمنع تحديث التطبيق.
   2. أنشئ مشروع Supabase ← `scripts/deploy-cloud.ps1 -ProjectRef … -NewLicenseKeys` ← نفّذ SQL الذي يطبعه، وفعّل خطّاف التوكن.

@@ -5,11 +5,25 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
-// مفتاح الرفع لـ Google Play: android/key.properties + android/upload-keystore.jks (خارج git — احفظ نسخة منهما!)
+// مفتاح التوقيع: android/key.properties + android/upload-keystore.jks (خارج git — احفظ نسخة منهما!)
+// نسخ الواتساب ونسخ المتجر يجب أن تُوقَّع بنفس المفتاح وإلا يرفض الجوال التحديث،
+// لذلك نسخة release لا تُبنى أبداً بمفتاح debug: تفشل برسالة واضحة إن نقص شيء.
+// (-PajilKeyProperties=<مسار> يبدّل ملف الإعدادات — للبناء الآلي أو لاختبار رسالة الفشل)
 def keystoreProperties = new Properties()
-def keystorePropertiesFile = rootProject.file("key.properties")
-if (keystorePropertiesFile.exists()) {
+def keystorePropertiesFile = project.hasProperty("ajilKeyProperties")
+        ? file(project.property("ajilKeyProperties"))
+        : rootProject.file("key.properties")
+def releaseKeyProblem = null
+if (!keystorePropertiesFile.exists()) {
+    releaseKeyProblem = "الملف غير موجود: ${keystorePropertiesFile}"
+} else {
     keystorePropertiesFile.withReader("UTF-8") { keystoreProperties.load(it) }
+    def missing = ["storeFile", "storePassword", "keyAlias", "keyPassword"].findAll { !keystoreProperties[it]?.toString()?.trim() }
+    if (missing) {
+        releaseKeyProblem = "قيم ناقصة في ${keystorePropertiesFile.name}: ${missing.join(', ')}"
+    } else if (!file(keystoreProperties["storeFile"].toString()).exists()) {
+        releaseKeyProblem = "ملف المفتاح غير موجود: ${file(keystoreProperties['storeFile'].toString())}"
+    }
 }
 
 android {
@@ -41,10 +55,10 @@ android {
 
     signingConfigs {
         release {
-            if (keystorePropertiesFile.exists()) {
+            if (releaseKeyProblem == null) {
                 keyAlias = keystoreProperties["keyAlias"]
                 keyPassword = keystoreProperties["keyPassword"]
-                storeFile = file(keystoreProperties["storeFile"])
+                storeFile = file(keystoreProperties["storeFile"].toString())
                 storePassword = keystoreProperties["storePassword"]
             }
         }
@@ -52,14 +66,28 @@ android {
 
     buildTypes {
         release {
-            // بدون key.properties (جهاز مطوّر آخر) يُوقَّع بمفتاح التصحيح ليعمل flutter run --release فقط
-            signingConfig = keystorePropertiesFile.exists() ? signingConfigs.release : signingConfigs.debug
+            // لا رجوع لمفتاح debug أبداً — انظر الفحص في gradle.taskGraph أسفل الملف
+            signingConfig = releaseKeyProblem == null ? signingConfigs.release : null
         }
     }
 }
 
 flutter {
     source = "../.."
+}
+
+// يفشل أي بناء release (apk أو aab) قبل أن يبدأ إن كان مفتاح التوقيع ناقصاً. نسخ debug لا تتأثر.
+gradle.taskGraph.whenReady { graph ->
+    def wantsRelease = graph.allTasks.any { t ->
+        t.project == project && t.name ==~ /(assemble|bundle|package|sign)\w*Release\w*/
+    }
+    if (wantsRelease && releaseKeyProblem != null) {
+        throw new GradleException(
+            "\n\nلا يمكن بناء نسخة release: مفتاح التوقيع ناقص.\n" +
+            "السبب: ${releaseKeyProblem}\n" +
+            "المطلوب: android/key.properties (storeFile, storePassword, keyAlias, keyPassword) وملف المفتاح بجانبه.\n" +
+            "لن نوقّع بمفتاح debug: نسخ الواتساب والمتجر يجب أن تحمل نفس التوقيع وإلا يرفض الجوال التحديث.\n")
+    }
 }
 
 dependencies {
