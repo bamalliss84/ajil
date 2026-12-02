@@ -41,7 +41,9 @@
 - **التوزيع (واتساب + متجر) — قواعد ثابتة:** نفس `applicationId` (`app.ajil.ajil`)، ونفس مفتاح التوقيع، و`versionCode` (الرقم بعد + في pubspec) يزيد مع **كل** نسخة تخرج (واتساب أو متجر) ولا يُعاد، ونفس سيرفر الإنتاج. بصمة المفتاح SHA-256: `51:5B:BF:89:8B:CB:64:78:8A:96:B8:A4:F2:A9:7D:CA:AE:41:49:C1:BC:56:1D:5E:8A:AC:D3:80:6C:14:F7:1A`
   - ✅ دفعة 1 (2026-12-02): release تفشل بلا مفتاح (`-PajilKeyProperties=<مسار>` لاختبار الرسالة)، و`allowBackup=false` + `data_extraction_rules.xml`
   - ✅ دفعة 2 (2026-12-02): أيقونة آجِل («آ» أبيض على `#0F6E56`) — متكيفة + أحادية اللون (أندرويد 13) + كلاسيكية، وشاشة بداية خضراء لكل الإصدارات (`values-v31` لأندرويد 12+). كلها من `app/tool/make_icons.py` (لا تعدّل الصور يدوياً)، وأيقونة المتجر `app/assets/branding/play-icon-512.png`. مُجرَّبة على محاكي أندرويد 15؛ شاشة ما قبل أندرويد 12 لم تُجرَّب على جهاز
-  - [ ] دفعة 3: `docs/PLAY_STORE.md` (الوصف، Data safety، حساب المراجع بباقة حدّها عالٍ للأجهزة، الصورة المميزة)
+  - ✅ دفعة 3 (2026-12-02): **`docs/PLAY_STORE.md`** — خيارا Play App Signing بالتفصيل (PEPK أو مفتاح Google)، البطاقة عربي/إنجليزي، App content، حساب المراجع (باقة مؤسسات، المالك فقط)، Data safety مطابق للأذونات، خطوات الرفع. الصورة المميزة `app/assets/branding/feature-graphic-1024x500.png` (من `app/tool/feature_graphic.html`)
+  - [ ] لقطات الشاشة للمتجر (2–8) ببيانات عرض نظيفة
+  - [ ] `build-release.ps1` ينسخ `web/landing` كما هي: املأ `__SUPPORT_WHATSAPP__` و`__SUPPORT_EMAIL__` في `privacy.html` و`index.html` عند البناء (من `release.env`) قبل نشر رابط الخصوصية
   - [ ] قرار المالك قبل أول APK: Play App Signing بمفتاحه (PEPK) أو بمفتاح Google (نسخ الواتساب من App bundle explorer)
   - ⚠️ لا تستخدم `flutter build apk --split-per-abi` لنسخ الواتساب: يرفع versionCode (1001/2001/…) فوق نسخ المتجر فلا تُثبَّت تحديثات المتجر بعدها. الـ APK الكامل ~107MB (كل المعالجات)، وGoogle Play يقسّم الـ AAB تلقائياً
   - ✅ مُتحقَّق: release APK موقّع بنفس البصمة أعلاه، `app.ajil.ajil` 1.0.0 (1)، minSdk 23، targetSdk 35، `allowBackup=false`
