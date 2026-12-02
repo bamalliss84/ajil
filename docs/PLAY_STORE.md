@@ -98,7 +98,7 @@ Try it free for 30 days with no account and no internet: tap “Create a new sto
 | --- | --- |
 | أيقونة 512×512 | `app/assets/branding/play-icon-512.png` (من `app/tool/make_icons.py`) |
 | صورة مميزة 1024×500 | `app/assets/branding/feature-graphic-1024x500.png` (من `app/tool/feature_graphic.html`) |
-| لقطات جوال (2–8، عمودية 9:16، 1080×1920 أو أكبر) | **لم تُلتقط بعد** — المقترح: الرئيسية، الزبائن، شاشة الزبون والكشف، تسجيل دين، الإشعار/PDF، التقارير، رسالة الواتساب. ببيانات عرض نظيفة: `scripts/run-phone.ps1 -Demo` ثم `adb exec-out screencap -p` |
+| لقطات جوال (2–8، عمودية 9:16، 1080×1920 أو أكبر) | ✅ 8 لقطات 1080×2160 في `app/assets/branding/screenshots/` بالترتيب: الرئيسية، الزبائن، شاشة الزبون والكشف، تسجيل دين، التقارير، الحركة اليومية، التنبيهات ورسالة التذكير، الرئيسية بمظهر «فيروزي وكحلي». بيانات عرض (`supabase/seed_demo.sql`) في نسخة العرض `run-phone.ps1 -Apk -Demo`. الطريقة: `adb shell wm size 1080x2160` + `wm density 420` (نسبة 2:1 المقبولة؛ شاشة Infinix أطول) ووضع العرض لشريط الحالة (`com.android.systemui.demo`، الساعة 10:00)، ثم `adb exec-out screencap -p`، وبعدها `wm size reset` و`wm density reset` |
 
 ## 3. App content (أسئلة المحتوى)
 
