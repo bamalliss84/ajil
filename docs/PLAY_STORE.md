@@ -102,7 +102,7 @@ Try it free for 30 days with no account and no internet: tap “Create a new sto
 
 ## 3. App content (أسئلة المحتوى)
 
-- **Privacy policy:** رابط `privacy.html` بعد نشر صفحة التعريف (مثلاً `https://<الدومين>/privacy.html`). ⚠️ املأ فيها `__SUPPORT_WHATSAPP__` و`__SUPPORT_EMAIL__` قبل النشر — `build-release.ps1` ينسخ الصفحة كما هي حالياً.
+- **Privacy policy:** رابط `privacy.html` بعد نشر صفحة التعريف (مثلاً `https://<الدومين>/privacy.html`). الرقم والبريد والدومين من `release.env` (`SUPPORT_WHATSAPP` و`SUPPORT_EMAIL` و`SITE_URL`): `build-release.ps1 -Only pages` يبنيها في `release/landing/` ويفشل إن نقصت قيمة.
 - **Ads:** No.
 - **App access:** انظر القسم 4.
 - **Content rating:** فئة Utility/Productivity. لا عنف، لا محتوى جنسي، لا مقامرة، لا مخدرات، لا تواصل بين المستخدمين داخل التطبيق (رسائل الواتساب تُفتح خارج التطبيق)، لا مشاركة موقع. النتيجة المتوقعة: للجميع (Everyone / PEGI 3).

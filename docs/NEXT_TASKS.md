@@ -43,7 +43,7 @@
   - ✅ دفعة 2 (2026-12-02): أيقونة آجِل («آ» أبيض على `#0F6E56`) — متكيفة + أحادية اللون (أندرويد 13) + كلاسيكية، وشاشة بداية خضراء لكل الإصدارات (`values-v31` لأندرويد 12+). كلها من `app/tool/make_icons.py` (لا تعدّل الصور يدوياً)، وأيقونة المتجر `app/assets/branding/play-icon-512.png`. مُجرَّبة على محاكي أندرويد 15؛ شاشة ما قبل أندرويد 12 لم تُجرَّب على جهاز
   - ✅ دفعة 3 (2026-12-02): **`docs/PLAY_STORE.md`** — خيارا Play App Signing بالتفصيل (PEPK أو مفتاح Google)، البطاقة عربي/إنجليزي، App content، حساب المراجع (باقة مؤسسات، المالك فقط)، Data safety مطابق للأذونات، خطوات الرفع. الصورة المميزة `app/assets/branding/feature-graphic-1024x500.png` (من `app/tool/feature_graphic.html`)
   - [ ] لقطات الشاشة للمتجر (2–8) ببيانات عرض نظيفة
-  - [ ] `build-release.ps1` ينسخ `web/landing` كما هي: املأ `__SUPPORT_WHATSAPP__` و`__SUPPORT_EMAIL__` في `privacy.html` و`index.html` عند البناء (من `release.env`) قبل نشر رابط الخصوصية
+  - ✅ `build-release.ps1 -Only pages` (وضمن `all`) يستبدل `__SITE_URL__` و`__PLAY_URL__` و`__SUPPORT_WHATSAPP__` و`__SUPPORT_EMAIL__` في صفحة التعريف والخصوصية والكشف من `release.env`، ويفشل إن بقيت قيمة فارغة. الباقي عليك: املأ `SUPPORT_EMAIL` و`SITE_URL` في `release.env`
   - [ ] قرار المالك قبل أول APK: Play App Signing بمفتاحه (PEPK) أو بمفتاح Google (نسخ الواتساب من App bundle explorer)
   - ⚠️ لا تستخدم `flutter build apk --split-per-abi` لنسخ الواتساب: يرفع versionCode (1001/2001/…) فوق نسخ المتجر فلا تُثبَّت تحديثات المتجر بعدها. الـ APK الكامل ~107MB (كل المعالجات)، وGoogle Play يقسّم الـ AAB تلقائياً
   - ✅ مُتحقَّق: release APK موقّع بنفس البصمة أعلاه، `app.ajil.ajil` 1.0.0 (1)، minSdk 23، targetSdk 35، `allowBackup=false`

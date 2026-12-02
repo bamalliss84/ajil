@@ -3,12 +3,12 @@
 #   release/ajil-<version>.apk   ← للتجربة على جوال قبل الرفع (نفس التوقيع)
 #   release/web/                 ← صفحة المشترك (التطبيق للويب) — ارفعها على استضافة (مثلاً app.ajil.app)
 #   release/admin/               ← لوحة الإدارة — استضافة منفصلة محمية
-#   release/statement/ و landing/ ← صفحة كشف الحساب وصفحة التعريف (HTML ثابت)
+#   release/statement/ و landing/ ← صفحة كشف الحساب وصفحة التعريف والخصوصية (HTML ثابت، القيم من release.env)
 # الاستخدام:
 #   powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1              # الكل
-#   ... build-release.ps1 -Only android                                             # android | web | admin
+#   ... build-release.ps1 -Only android                                             # android | web | admin | pages
 # يحتاج: release.env (انسخ release.env.example) و app/android/key.properties + upload-keystore.jks
-param([ValidateSet('all', 'android', 'web', 'admin')][string]$Only = 'all')
+param([ValidateSet('all', 'android', 'web', 'admin', 'pages')][string]$Only = 'all')
 . "$PSScriptRoot\_common.ps1"
 Set-Location $Root
 
@@ -20,6 +20,9 @@ Get-Content $envFile -Encoding UTF8 | Where-Object { $_ -match '^\s*[A-Z_]+=' } 
 }
 foreach ($k in 'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'LICENSE_PUBLIC_KEY') {
   if (-not $cfg[$k]) { throw "release.env: القيمة $k فارغة" }
+}
+if ($cfg['SUPPORT_WHATSAPP'] -and $cfg['SUPPORT_WHATSAPP'] -notmatch '^[1-9]\d{7,14}$') {
+  throw 'release.env: SUPPORT_WHATSAPP أرقام فقط بالصيغة الدولية بلا + ولا مسافات (مثال: 967777000000)'
 }
 if ($cfg['SUPABASE_URL'] -notmatch '^https://') { throw 'SUPABASE_URL يجب أن يبدأ بـ https:// (خادم الإنتاج، لا المحلي)' }
 if (-not $cfg['STATEMENT_BASE_URL']) { Write-Warning 'STATEMENT_BASE_URL فارغ: روابط كشف الحساب لن تظهر في التطبيق' }
@@ -71,17 +74,44 @@ if ($Only -in 'all', 'admin') {
   Write-Host 'لوحة الإدارة: release\admin' -ForegroundColor Green
 }
 
-if ($Only -eq 'all') {
-  # صفحة الكشف: استبدال __SUPABASE_URL__ و __SUPABASE_ANON_KEY__ و __LANDING_URL__ (مثل run-statement.ps1)
+if ($Only -in 'all', 'pages') {
+  # الصفحات الثابتة: تُستبدل القيم __…__ من release.env، ويفشل البناء إن بقيت قيمة فارغة —
+  # لا تُنشر صفحة خصوصية بلا رقم الدعم وبريده (رابطها يوضع في Google Play و Google Cloud).
+  $site = "$($cfg['SITE_URL'])".TrimEnd('/')
+  $missing = @()
+  if ($site -notmatch '^https://') { $missing += 'SITE_URL (يبدأ بـ https://)' }
+  if (-not $cfg['SUPPORT_WHATSAPP']) { $missing += 'SUPPORT_WHATSAPP' }
+  if ($cfg['SUPPORT_EMAIL'] -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') { $missing += 'SUPPORT_EMAIL' }
+  if ($missing) { throw "release.env: لصفحة التعريف والخصوصية املأ: $($missing -join '، ')" }
+  $values = [ordered]@{
+    '__SITE_URL__'          = $site
+    '__PLAY_URL__'          = $(if ($cfg['PLAY_URL']) { $cfg['PLAY_URL'] } else { 'https://play.google.com/store/apps/details?id=app.ajil.ajil' })
+    '__SUPPORT_WHATSAPP__'  = $cfg['SUPPORT_WHATSAPP']
+    '__SUPPORT_EMAIL__'     = $cfg['SUPPORT_EMAIL']
+    '__SUPABASE_URL__'      = $cfg['SUPABASE_URL']
+    '__SUPABASE_ANON_KEY__' = $cfg['SUPABASE_ANON_KEY']
+    '__LANDING_URL__'       = $(if ($cfg['LANDING_URL']) { $cfg['LANDING_URL'] } else { "$site/" })
+  }
+  $utf8 = New-Object Text.UTF8Encoding $false
+  function Write-Page([string]$src, [string]$dst) {
+    $html = [IO.File]::ReadAllText($src, [Text.Encoding]::UTF8)
+    foreach ($k in $values.Keys) { $html = $html.Replace($k, $values[$k]) }
+    $left = [regex]::Matches($html, '__[A-Z_]+__') | ForEach-Object Value | Sort-Object -Unique
+    if ($left) { throw "$src`: قيم لم تُستبدل: $($left -join '، ')" }
+    [IO.File]::WriteAllText($dst, $html, $utf8)
+  }
   foreach ($p in 'statement', 'landing') {
     Remove-Item -Recurse -Force (Join-Path $out $p) -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force (Join-Path $out $p) | Out-Null
   }
-  $landing = if ($cfg['LANDING_URL']) { $cfg['LANDING_URL'] } else { '/landing/' }
-  $html = [IO.File]::ReadAllText((Join-Path $Root 'web\statement\index.html'), [Text.Encoding]::UTF8)
-  $html = $html.Replace('__SUPABASE_URL__', $cfg['SUPABASE_URL']).Replace('__SUPABASE_ANON_KEY__', $cfg['SUPABASE_ANON_KEY']).Replace('__LANDING_URL__', $landing)
-  [IO.File]::WriteAllText((Join-Path $out 'statement\index.html'), $html, (New-Object Text.UTF8Encoding $false))
-  Copy-Item (Join-Path $Root 'web\landing\*') (Join-Path $out 'landing') -Recurse -Force
-  Write-Host 'صفحة الكشف وصفحة التعريف: release\statement و release\landing' -ForegroundColor Green
+  Write-Page (Join-Path $Root 'web\statement\index.html') (Join-Path $out 'statement\index.html')
+  # صفحة التعريف: كل ملفات HTML تُستبدل قيمها، وما سواها (خطوط، صور إن أُضيفت) يُنسخ كما هو
+  Get-ChildItem (Join-Path $Root 'web\landing') -Recurse -File | ForEach-Object {
+    $rel = $_.FullName.Substring((Join-Path $Root 'web\landing').Length + 1)
+    $dst = Join-Path $out "landing\$rel"
+    New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null
+    if ($_.Extension -eq '.html') { Write-Page $_.FullName $dst } else { Copy-Item $_.FullName $dst -Force }
+  }
+  Write-Host "صفحة الكشف والتعريف والخصوصية: release\statement و release\landing (الخصوصية: $site/privacy.html)" -ForegroundColor Green
 }
-Write-Host "تم. الإصدار $version — قبل الرفع جرّب release\ajil-$version.apk على جوال حقيقي." -ForegroundColor Green
+if ($Only -in 'all', 'android') { Write-Host "تم. الإصدار $version — قبل الرفع جرّب release\ajil-$version.apk على جوال حقيقي." -ForegroundColor Green }
