@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme.dart';
@@ -16,30 +17,33 @@ class ThemeScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: c.background,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Material(
-          color: c.header,
-          child: SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
-              child: Row(children: [
-                Semantics(
-                  button: true,
-                  label: 'رجوع',
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(11),
-                    onTap: () => Navigator.of(context).maybePop(),
-                    child: Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(color: c.onPrimary.withOpacity(.14), borderRadius: BorderRadius.circular(11)),
-                      child: Icon(Icons.arrow_back_rounded, size: 18, color: c.onPrimary),
+        AnnotatedRegion<SystemUiOverlayStyle>(
+          value: AjilStatusBar.onDark,
+          child: Material(
+            color: c.header,
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
+                child: Row(children: [
+                  Semantics(
+                    button: true,
+                    label: 'رجوع',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(11),
+                      onTap: () => Navigator.of(context).maybePop(),
+                      child: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(color: c.onPrimary.withOpacity(.14), borderRadius: BorderRadius.circular(11)),
+                        child: Icon(Icons.arrow_back_rounded, size: 18, color: c.onPrimary),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Text('مظهر التطبيق', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: c.onPrimary)),
-              ]),
+                  const SizedBox(width: 12),
+                  Text('مظهر التطبيق', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: c.onPrimary)),
+                ]),
+              ),
             ),
           ),
         ),

@@ -1,6 +1,7 @@
 import 'package:ajil_core/ajil_core.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' as intl;
@@ -115,7 +116,8 @@ class DashboardScreen extends ConsumerWidget {
     final dueTotal = due.where((d) => d.currency == cur).fold(Decimal.zero, (a, d) => a + d.amount);
     final weekEnd = today.add(const Duration(days: 7));
     final openWeek = promises.where((p) => p.status == PromiseStatus.open && p.promisedDate.isBefore(weekEnd)).toList();
-    final weekPromisesAmount = openWeek.where((p) => (p.currency ?? cur) == cur && p.amount != null).fold(Decimal.zero, (a, p) => a + p.amount!);
+    final weekPromisesAmount =
+        openWeek.where((p) => (p.currency ?? cur) == cur && p.amount != null).fold(Decimal.zero, (a, p) => a + p.amount!);
 
     // يوم المطالبة الشهري
     final claimOn = s.settings?['monthly_claim_enabled'] != false;
@@ -184,7 +186,8 @@ class DashboardScreen extends ConsumerWidget {
               ]),
               const SizedBox(height: 12),
               Row(children: [
-                Expanded(child: _Kpi('وعود هذا الأسبوع', '${openWeek.length}', '${f.amount(weekPromisesAmount, cur)} $sym', context.ajil.text)),
+                Expanded(
+                    child: _Kpi('وعود هذا الأسبوع', '${openWeek.length}', '${f.amount(weekPromisesAmount, cur)} $sym', context.ajil.text)),
                 const SizedBox(width: 12),
                 Expanded(child: _Kpi('ديون متأخرة +60 يوماً', '$over60', 'زبوناً · ${thousands(over60Amount)} $sym', context.ajil.debt)),
               ]),
@@ -246,45 +249,49 @@ class _Header extends ConsumerWidget {
     final f = ref.watch(moneyFormatProvider);
     final entries = totals.entries.toList()..sort((a, b) => a.key == w.defaultCurrency ? -1 : (b.key == w.defaultCurrency ? 1 : 0));
     if (entries.isEmpty) entries.add(MapEntry(w.defaultCurrency, Decimal.zero));
-    return Container(
-      color: context.ajil.header,
-      padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 20, 20, 22),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(w.storeName, style: TextStyle(color: context.ajil.onPrimary, fontSize: 20, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 2),
-              const BranchChip(light: true),
-            ]),
-          ),
-          SquareIconButton(
-            icon: Icons.notifications_none_rounded,
-            iconSize: 22,
-            tooltip: 'التنبيهات',
-            color: context.ajil.surface,
-            bg: context.ajil.headerMid,
-            noBorder: true,
-            badge: badge,
-            onPressed: () => context.push('/settings/reminders'),
-          ),
-        ]),
-        const SizedBox(height: 14),
-        Text('إجمالي الديون عند الزبائن', style: TextStyle(color: context.ajil.onHeaderMuted, fontSize: 14)),
-        const SizedBox(height: 4),
-        Wrap(spacing: 20, crossAxisAlignment: WrapCrossAlignment.end, children: [
-          for (final (i, e) in entries.indexed)
-            Text.rich(
-              TextSpan(children: [
-                TextSpan(text: f.amount(e.value, e.key), style: TextStyle(fontSize: i == 0 ? 30 : 22, fontWeight: FontWeight.w700)),
-                TextSpan(text: ' ${Currency.of(e.key).symbolAr}', style: TextStyle(fontSize: i == 0 ? 16 : 14, fontWeight: FontWeight.w500)),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AjilStatusBar.onDark,
+      child: Container(
+        color: context.ajil.header,
+        padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 20, 20, 22),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(w.storeName, style: TextStyle(color: context.ajil.onPrimary, fontSize: 20, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 2),
+                const BranchChip(light: true),
               ]),
-              style: TextStyle(color: context.ajil.onPrimary, height: 1.3),
             ),
+            SquareIconButton(
+              icon: Icons.notifications_none_rounded,
+              iconSize: 22,
+              tooltip: 'التنبيهات',
+              color: context.ajil.surface,
+              bg: context.ajil.headerMid,
+              noBorder: true,
+              badge: badge,
+              onPressed: () => context.push('/settings/reminders'),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          Text('إجمالي الديون عند الزبائن', style: TextStyle(color: context.ajil.onHeaderMuted, fontSize: 14)),
+          const SizedBox(height: 4),
+          Wrap(spacing: 20, crossAxisAlignment: WrapCrossAlignment.end, children: [
+            for (final (i, e) in entries.indexed)
+              Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: f.amount(e.value, e.key), style: TextStyle(fontSize: i == 0 ? 30 : 22, fontWeight: FontWeight.w700)),
+                  TextSpan(
+                      text: ' ${Currency.of(e.key).symbolAr}', style: TextStyle(fontSize: i == 0 ? 16 : 14, fontWeight: FontWeight.w500)),
+                ]),
+                style: TextStyle(color: context.ajil.onPrimary, height: 1.3),
+              ),
+          ]),
+          const SizedBox(height: 4),
+          Text('عند $debtors زبوناً · تحصيل الشهر $collectedMonth', style: TextStyle(color: context.ajil.onHeaderMuted, fontSize: 13)),
         ]),
-        const SizedBox(height: 4),
-        Text('عند $debtors زبوناً · تحصيل الشهر $collectedMonth', style: TextStyle(color: context.ajil.onHeaderMuted, fontSize: 13)),
-      ]),
+      ),
     );
   }
 }
@@ -487,7 +494,9 @@ class _AgingBar extends StatelessWidget {
             Row(children: [
               Container(width: 10, height: 10, decoration: BoxDecoration(color: p.$3, borderRadius: BorderRadius.circular(3))),
               const SizedBox(width: 6),
-              Expanded(child: Text('${p.$1} · ${format(p.$2)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13))),
+              Expanded(
+                  child: Text('${p.$1} · ${format(p.$2)}',
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13))),
             ]),
         ],
       ),

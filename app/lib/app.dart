@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -103,9 +104,7 @@ class _AjilAppState extends ConsumerState<AjilApp> {
         ),
         GoRoute(path: '/pick/:kind', builder: (_, s) => CustomersScreen(pickFor: TxKind.fromWire(s.pathParameters['kind']!))),
         GoRoute(path: '/reports', builder: (_, __) => const ReportsScreen()),
-        GoRoute(
-            path: '/notices',
-            builder: (_, st) => BalanceNoticesScreen(monthly: st.uri.queryParameters['claim'] == '1')),
+        GoRoute(path: '/notices', builder: (_, st) => BalanceNoticesScreen(monthly: st.uri.queryParameters['claim'] == '1')),
         GoRoute(path: '/unsynced', builder: (_, __) => const UnsyncedScreen()),
         GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
         GoRoute(path: '/settings/reminders', builder: (_, __) => const RemindersScreen()),
@@ -156,7 +155,10 @@ class _AjilAppState extends ConsumerState<AjilApp> {
           GlobalCupertinoLocalizations.delegate,
         ],
         routerConfig: _router,
-        builder: (context, child) => _WideFrame(child: child ?? const SizedBox.shrink()),
+        builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value: AjilStatusBar.onLight,
+          child: _WideFrame(child: child ?? const SizedBox.shrink()),
+        ),
       ),
     );
   }

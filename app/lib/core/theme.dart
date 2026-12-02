@@ -1,4 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+/// أيقونات شريط الحالة (الساعة والبطارية). الشاشات فاتحة في المظهرين، فالافتراضي أيقونات داكنة
+/// (`AjilStatusBar.onLight` حول التطبيق كله في app.dart). الهيدر الداكن (الرئيسية، «مظهر التطبيق»)
+/// يلف نفسه بـ `AjilStatusBar.onDark` — بدونهما يرسم أندرويد أيقونات بيضاء تختفي على الخلفية البيضاء.
+abstract final class AjilStatusBar {
+  static const onLight = SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.dark,
+    statusBarBrightness: Brightness.light,
+    systemNavigationBarIconBrightness: Brightness.dark,
+  );
+  static const onDark = SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+    statusBarBrightness: Brightness.dark,
+    systemNavigationBarIconBrightness: Brightness.dark,
+  );
+}
 
 /// مظهر آجِل — رمز لكل لون بمظهرين (المرجع: docs/DESIGN.md «الألوان — مظهران»).
 /// **لا تكتب قيمة لون مباشرة في أي شاشة**: استخدم `context.ajil.<رمز>` وإلا لن يتبدّل المظهر.
@@ -283,6 +302,7 @@ ThemeData buildTheme([AjilTheme c = AjilTheme.classic]) {
       scrolledUnderElevation: 0,
       centerTitle: false,
       toolbarHeight: 72,
+      systemOverlayStyle: AjilStatusBar.onLight,
       shape: Border(bottom: BorderSide(color: c.headerBorder)),
       titleTextStyle: TextStyle(fontFamily: ajilFont, fontSize: 19, fontWeight: FontWeight.w700, color: c.text),
     ),
