@@ -44,7 +44,7 @@
   - ✅ دفعة 3 (2026-12-02): **`docs/PLAY_STORE.md`** — خيارا Play App Signing بالتفصيل (PEPK أو مفتاح Google)، البطاقة عربي/إنجليزي، App content، حساب المراجع (باقة مؤسسات، المالك فقط)، Data safety مطابق للأذونات، خطوات الرفع. الصورة المميزة `app/assets/branding/feature-graphic-1024x500.png` (من `app/tool/feature_graphic.html`)
   - [ ] لقطات الشاشة للمتجر (2–8) ببيانات عرض نظيفة
   - ✅ `build-release.ps1 -Only pages` (وضمن `all`) يستبدل `__SITE_URL__` و`__PLAY_URL__` و`__SUPPORT_WHATSAPP__` و`__SUPPORT_EMAIL__` في صفحة التعريف والخصوصية والكشف من `release.env`، ويفشل إن بقيت قيمة فارغة. الباقي عليك: املأ `SUPPORT_EMAIL` و`SITE_URL` في `release.env`
-  - [ ] قرار المالك قبل أول APK: Play App Signing بمفتاحه (PEPK) أو بمفتاح Google (نسخ الواتساب من App bundle explorer)
+  - ✅ قرار المالك (2026-12-02): **الخيار أ** — Play App Signing بمفتاحه `upload-keystore.jks` عبر PEPK (`docs/PLAY_STORE.md` §1). نسخ الواتساب تُبنى من الجهاز `release/ajil-<version>.apk`. تحقّق من تطابق SHA-256 في Play Console قبل أول إرسال، واحفظ المفتاح في مكانين
   - ⚠️ لا تستخدم `flutter build apk --split-per-abi` لنسخ الواتساب: يرفع versionCode (1001/2001/…) فوق نسخ المتجر فلا تُثبَّت تحديثات المتجر بعدها. الـ APK الكامل ~107MB (كل المعالجات)، وGoogle Play يقسّم الـ AAB تلقائياً
   - ✅ مُتحقَّق: release APK موقّع بنفس البصمة أعلاه، `app.ajil.ajil` 1.0.0 (1)، minSdk 23، targetSdk 35، `allowBackup=false`
   - جوال المطوّر عليه نسخة debug (توقيع مختلف) ← احذفها مرة قبل تثبيت نسخة release

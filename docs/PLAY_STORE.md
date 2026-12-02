@@ -22,9 +22,9 @@
 
 ## 1. مفتاح التوقيع في Play Console (قرار لا يتغيّر بعد أول رفع)
 
-اختر **واحداً** قبل أن ترسل أول APK لأي عميل:
+اختر **واحداً** قبل أن ترسل أول APK لأي عميل. **المالك اختار الخيار أ (2026-12-02)** — نفّذ خطواته عند إنشاء التطبيق في Play Console، والخيار ب مرجع فقط.
 
-### الخيار أ — مفتاحك أنت («Use existing app signing key»)
+### الخيار أ — مفتاحك أنت («Use existing app signing key») ✅ المختار
 تبني APK الواتساب من جهازك متى شئت. **عيبه:** لو ضاع `upload-keystore.jks` أو كلمة مروره لن تستطيع تحديث نسخ الواتساب أبداً — احفظ نسختين في مكانين.
 
 1. Play Console ← **Create app** (الاسم، العربية افتراضية، تطبيق، مجاني).
@@ -168,5 +168,5 @@ Alternative without an account: on the sign-in screen tap «إنشاء بقال�
 3. `powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1 -Only android` ← `release/ajil-<version>.aab` و`.apk`.
 4. تحقّق من البصمة (القسم 0).
 5. Play Console ← **Internal testing** ← ارفع الـ AAB ← أضف نفسك مختبِراً ← ثبّت من المتجر على جوال **حذفت منه نسخة debug** (توقيعها مختلف).
-6. جرّب السيناريو: تحديث نسخة واتساب (APK من الخطوة 3 أو من App bundle explorer حسب خيارك) بنسخة المتجر — البيانات والدخول يجب أن يبقيا.
+6. جرّب السيناريو: تحديث نسخة واتساب (APK من الخطوة 3 — الخيار أ) بنسخة المتجر — البيانات والدخول يجب أن يبقيا.
 7. أكمل App content وData safety والبطاقة ← **Production** ← Send for review.
